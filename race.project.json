@@ -1,0 +1,34 @@
+{
+    "name": "PacuJalurRace",
+    "tree": {
+        "$className": "DataModel",
+
+        "ReplicatedStorage": {
+            "Shared": {
+                "$path": "src/shared"
+            },
+
+            "Packages": {
+                "$path": "Packages"
+            }
+        },
+
+        "StarterPlayer": {
+            "StarterPlayerScripts": {
+                "Client": {
+                    "$path": "src/race/client"
+                }
+            }
+        },
+
+        "ServerScriptService": {
+            "Server": {
+                "$path": "src/race/server"
+            } ,
+               "ServerPackages":{
+          "$path": "ServerPackages"
+        } 
+            
+        }
+    }
+}

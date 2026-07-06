@@ -1,0 +1,33 @@
+{
+  "name": "MainMenu", 
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "Packages": {
+        "$path": "Packages"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": {
+            "$path": "src/mainmenu/client"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$className": "Folder",
+        "ServerPackages":{
+          "$path": "ServerPackages"
+
+        },
+        "Services": {
+          "$path":"src/mainmenu/server/"
+        }
+      }
+    }
+  }
+}
