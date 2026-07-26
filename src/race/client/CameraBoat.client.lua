@@ -238,9 +238,6 @@ end)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local SPEEDLINE_TEMPLATE_NAME = "Speedlines"
--- Jarak emitter di depan kamera (stud). Kecilkan biar partikel lebih dekat/besar
--- di layar; besarkan biar lebih jauh. LockToParticles = true bikin partikel nempel
--- ngikut kamera (aman kalau kamera teleport tiap frame) - matiin kalau mau efek streak.
 local SPEEDLINE_FORWARD_OFFSET = 3
 local SPEEDLINE_LOCK_TO_PART = true
 

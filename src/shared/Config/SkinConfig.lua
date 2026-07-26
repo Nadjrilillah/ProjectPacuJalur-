@@ -4,8 +4,6 @@ SkinConfig.DefaultBoatSkinId = "DefaultBoat"
 SkinConfig.DefaultCharacterSkinId = "DefaultCharacter"
 SkinConfig.DefaultBotIcon = "rbxassetid://0"
 
--- Dayung yang dipakai kalau skin kapal tidak menentukan PaddleModel sendiri.
--- Nama model di ServerStorage.PaddleSkins.
 SkinConfig.DefaultPaddleModel = "Default"
 
 SkinConfig.RarityOrder = { "Common", "Uncommon", "Rare", "Epic", "Limited" }
@@ -20,8 +18,6 @@ SkinConfig.Rarities = {
 
 SkinConfig.DefaultRarity = "Common"
 
--- PaddleModel (opsional) = nama model dayung di ServerStorage.PaddleSkins yang
--- dipakai pendayung kapal ini. Kalau dikosongkan, dayung bawaan rig yang dipakai.
 SkinConfig.BoatSkins = {
 	DefaultBoat = {
 		Id = "DefaultBoat",

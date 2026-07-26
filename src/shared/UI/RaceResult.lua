@@ -15,8 +15,6 @@ local MENU_ICON_ID = "rbxassetid://95322097996953"
 local TRY_AGAIN_ICON_ID = "rbxassetid://133191488362751"
 local FIND_MATCH_ICON_ID = "rbxassetid://76329274134750"
 
--- Bintang skor (pengganti grade). Isi 3 id ini dengan asset bintang kalian
--- (bintang 1 / bintang 2 / bintang 3). Bintang ke-i pakai id ke-i.
 local STAR_IMAGE_IDS = {
 	"rbxassetid://107747754997093",
 	"rbxassetid://108260026955975",
@@ -70,17 +68,14 @@ local LAYOUT = {
 	TimeColW = 140,
 	TimeColRightX = 480,
 
-	-- Container recap (Perfect/Great/Miss/Total). Geser RecapBoxX / RecapBoxY buat
-	-- menurunkan/menggeser SEMUA baris skor sekaligus. RecapBoxW/H = ukuran kotaknya.
 	RecapBoxX = 520,
 	RecapBoxY = 215,
 	RecapBoxW = 404,
 	RecapBoxH = 210,
 
-	RecapValueOffsetX = 220, -- posisi X nilai (RELATIF ke dalam container)
+	RecapValueOffsetX = 220,
 	RecapRowH = 38,
 	TotalRowH = 42,
-	-- Y tiap baris RELATIF terhadap container di atas (bukan canvas).
 	PerfectY = 17,
 	GreatY = 70,
 	MissY = 125,
@@ -88,9 +83,6 @@ local LAYOUT = {
 
 	ActionW = 700,
 	ActionH = 70,
-	-- Lebar zona klik tiap tombol (transparan, di atas gambar). Dibikin kecil biar
-	-- TIDAK saling tumpang-tindih walau gambar tombolnya lebar & overlap - ini yang
-	-- bikin klik Menu/Main Lagi/Find Match ke-nyasar sebelumnya.
 	ClickW = 200,
 
 	MenuX = 330,
@@ -112,15 +104,13 @@ local LAYOUT = {
 	CoinW = 300,
 	CoinH = 35,
 
-	-- Bintang skor (SATU gambar komposit; STAR_IMAGE_IDS[jumlahBintang] dipilih).
 	StarsW = 260,
 	StarsH = 130,
 	StarsX = 600,
 	StarsY = 50,
-	StarDropFrom = 170, -- jarak (px) gambar mulai dari atas sebelum "jatuh" ke tempat
+	StarDropFrom = 170,
 }
 
--- Berapa bintang dari performa (pengganti grade). Ganti pemetaan ini kalau mau.
 local function performanceToStars(performance)
 	local grade = performance.Grade
 
@@ -132,7 +122,6 @@ local function performanceToStars(performance)
 		return 1
 	end
 
-	-- Fallback dari akurasi kalau grade tidak ada di payload.
 	local total = (performance.Perfect or 0) + (performance.Great or 0) + (performance.Miss or 0)
 
 	if total <= 0 then
@@ -207,7 +196,6 @@ function RaceResult:starFinalPos()
 	return scalePos(LAYOUT.StarsX, LAYOUT.StarsY, CANVAS_W, CANVAS_H)
 end
 
--- Animasi gambar bintang "jatuh" dari atas dengan pantulan kecil, lalu fade-in.
 function RaceResult:playStarsIn()
 	local instance = self.starRefs[1] and self.starRefs[1]:getValue()
 
@@ -233,7 +221,6 @@ function RaceResult:playStarsIn()
 		:Play()
 end
 
--- Satu gambar bintang komposit dipilih dari jumlah bintang (1/2/3).
 function RaceResult:renderStars(performance)
 	local starCount = performanceToStars(performance)
 
@@ -326,9 +313,6 @@ function RaceResult:renderResultRow(resultData, index, rowY)
 	}
 end
 
--- Semua baris recap dibungkus SATU container Frame. Posisi tiap baris (X/Y) sekarang
--- RELATIF ke container, jadi cukup geser LAYOUT.RecapBoxX/RecapBoxY buat menurunkan
--- atau menggeser SEMUA baris skor sekaligus.
 function RaceResult:renderRecapRows(performance, rewards)
 	local boxW, boxH = LAYOUT.RecapBoxW, LAYOUT.RecapBoxH
 
@@ -411,7 +395,7 @@ local function rewardTextLabel(x, y, w, h, text, gradient)
 		Gradient = React.createElement("UIGradient", {
 					Color = gradient,
 					Rotation = 90,
-					
+
 				}) or nil,
 	})
 end
@@ -438,7 +422,6 @@ function RaceResult:renderCoinLabel(rewards)
 	)
 end
 
--- Gambar tombol (display saja, TIDAK menangkap klik) - boleh lebar & saling overlap.
 local function actionImage(x, y, iconId)
 	return React.createElement("ImageLabel", {
 		Size = scaleSize(LAYOUT.ActionW, LAYOUT.ActionH, CANVAS_W, CANVAS_H),
@@ -451,8 +434,6 @@ local function actionImage(x, y, iconId)
 	})
 end
 
--- Zona klik transparan, sempit (ClickW) & ditaruh pas di tengah tiap gambar tombol,
--- jadi tidak saling tumpang-tindih -> klik tiap tombol dijamin ke handler yang benar.
 local function actionClickZone(x, y, onActivated)
 	return React.createElement("TextButton", {
 		AnchorPoint = Vector2.new(0.5, 0.5),

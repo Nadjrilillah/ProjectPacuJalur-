@@ -123,16 +123,12 @@ local CAMERA_POINT_SKIN = "CameraPointSkin"
 
 local MENU_BOAT_MODEL_NAME = "BoatMainMenu"
 
--- Kamera mengitari kapal saat tab KAPAL dibuka.
 local ORBIT_POINTS = {
 	[CAMERA_POINT_BOAT] = true,
 }
 
--- Kecepatan putar (radian per detik). Negatifkan kalau mau arah sebaliknya.
 local ORBIT_SPEED = 0.35
 
--- Dipakai kalau model kapal tidak ketemu: titik pusat orbit ditebak dari arah
--- pandang camera point sejauh jarak ini.
 local ORBIT_FALLBACK_DISTANCE = 40
 
 local orbitAngle = 0
@@ -173,8 +169,6 @@ local function getOrbitCenter(cameraPoint)
 	return cameraPoint.CFrame.Position + (cameraPoint.CFrame.LookVector * ORBIT_FALLBACK_DISTANCE)
 end
 
--- CFrame kamera hasil orbit: pertahankan radius & tinggi asli dari camera point,
--- cuma sudut horizontalnya yang berputar, lalu selalu menghadap ke kapal.
 local function getOrbitCFrame(cameraPoint)
 	local center = getOrbitCenter(cameraPoint)
 	local offset = cameraPoint.CFrame.Position - center

@@ -6,9 +6,6 @@ local SkinConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild
 
 local SkinShopPanel = React.Component:extend("SkinShopPanel")
 
--- Gradient beranimasi untuk label rarity Epic (ungu) & Limited (merah).
--- Ada pita putih terang di tengah (keypoint 0.5) - pas gradient-nya diputar, pita ini
--- menyapu keliling bikin efek "kilap" logam mengkilap.
 local RARITY_GRADIENTS = {
 	Epic = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(108, 28, 190)),
@@ -26,7 +23,6 @@ local RARITY_GRADIENTS = {
 	}),
 }
 
--- Putar rotasi gradient terus-menerus, dipasang lewat ref pas UIGradient-nya mount.
 local function startSpinningGradient(gradient, duration)
 	if not gradient then
 		return
@@ -74,16 +70,12 @@ local DESC_BG = Color3.fromRGB(22, 18, 28)
 local ARROW_GOLD = Color3.fromRGB(255, 196, 40)
 local COIN_PILL_BG = Color3.fromRGB(40, 28, 22)
 
--- SEMUA ukuran/posisi ada di LAYOUT ini (px referensi terhadap CANVAS 1705x923),
--- tinggal ubah angka di sini buat geser/resize elemen manapun.
 local LAYOUT = {
-	-- Top bar (koin + close) di kanan atas, dibungkus container ber-outline ungu.
 	TopBarW = 340,
 	TopBarH = 74,
 	TopBarMarginRight = 40,
 	TopBarMarginTop = 26,
 
-	-- Preview window (tempat 3D boat kelihatan) + overlay nama/deskripsi + panah + tab.
 	PreviewW = 1000,
 	PreviewH = 380,
 	PreviewY = 24,
@@ -99,30 +91,19 @@ local LAYOUT = {
 	TabH = 44,
 	TabGap = 10,
 
-	-- Geser vertikal tombol tab, satuannya = kelipatan tinggi tab.
-	-- Kecilkan angkanya kalau mau tab naik, besarkan kalau mau turun.
 	TabOffsetY = 1.6,
 
-	-- Panel bawah (grid item). Perkecil dua angka Panel* di bawah ini kalau mau lebih
-	-- kecil lagi; kartu otomatis ikut mengecil karena tingginya = tinggi panel - pad.
 	PanelW = 1180,
 	PanelH = 400,
 	PanelPad = 18,
 
-	-- Panel di-anchor dari BAWAH canvas (bukan posisi Y absolut) supaya kalau
-	-- PanelH diubah, panel tidak jadi melewati batas bawah & kepotong di layar
-	-- rasio pendek seperti HP.
 	PanelBottomMargin = 10,
 
 	LeftBoxW = 190,
 
-	-- Lebar tiap kartu = CardAspect * tinggi-kartu. Kecilkan CardAspect biar kartunya
-	-- lebih ramping & lebih banyak muat di scroll.
 	CardAspect = 0.58,
 	CardGap = 12,
 
-	-- Tinggi kartu relatif terhadap tinggi area scroll. Kurangi kalau mau jarak
-	-- atas-bawah kartu makin lega (tepi kartu makin kelihatan).
 	CardHeightScale = 0.86,
 }
 
@@ -381,7 +362,6 @@ function SkinShopPanel:renderTab(label, tab, baseColor, darkColor)
 	})
 end
 
--- Kartu skin (gaya cream), isinya: icon kapal, nama, bar rarity, tombol GUNAKAN.
 function SkinShopPanel:renderCard(skinId, skinData, layoutOrder)
 	local isOwned, isEquipped = self:getOwnership(skinId)
 	local selected = self.state.SelectedId == skinId
@@ -391,7 +371,6 @@ function SkinShopPanel:renderCard(skinId, skinData, layoutOrder)
 
 	local actionElement
 
-	----EQUIPED
 	if isEquipped then
 		actionElement = roundedFrame({
 			Size = UDim2.fromScale(1, 1),
@@ -426,7 +405,6 @@ function SkinShopPanel:renderCard(skinId, skinData, layoutOrder)
 			),
 		})
 
-		---NOT FOR SALE
 	elseif skinData.NotForSale then
 		actionElement = roundedFrame({
 			Size = UDim2.fromScale(1, 1),
@@ -526,9 +504,6 @@ function SkinShopPanel:renderCard(skinId, skinData, layoutOrder)
 			DominantAxis = Enum.DominantAxis.Height,
 		}),
 
-		-- Border seleksi: kalau kartu terpilih & rarity Epic/Limited, warnanya putih
-		-- lalu ditumpuk UIGradient rarity yang berputar (efek kilap keliling border);
-		-- kalau terpilih tapi rarity lain, emas biasa; kalau tidak terpilih, stroke card.
 		Stroke = React.createElement("UIStroke", {
 			Thickness = selected and 4 or 2,
 			Color = selected and (rarityGradient and Color3.fromRGB(255, 255, 255) or GOLD_COLOR) or CARD_STROKE,
@@ -598,8 +573,6 @@ function SkinShopPanel:renderCard(skinId, skinData, layoutOrder)
 			RarityBar = roundedFrame({
 				Size = UDim2.fromScale(0.86, 0.09),
 				LayoutOrder = 3,
-				-- Epic/Limited pakai warna dasar putih supaya gradient-nya terlihat murni;
-				-- rarity lain tetap warna solid biasa.
 				BackgroundColor3 = rarityGradient and Color3.fromRGB(255, 255, 255) or getRarityColor(rarity),
 				Radius = 999,
 				ZIndex = 17,
@@ -682,9 +655,6 @@ function SkinShopPanel:render()
 	local panelX = (CANVAS_W - LAYOUT.PanelW) / 2
 	local panelY = CANVAS_H - LAYOUT.PanelH - LAYOUT.PanelBottomMargin
 
-	-- Hitung lebar canvas scroll SECARA EKSPLISIT dari jumlah kartu, biar dijamin
-	-- muat semua & bisa di-scroll sampai kartu terakhir (AutomaticCanvasSize sering
-	-- meleset kalau lebar kartu berasal dari UIAspectRatioConstraint).
 	local scrollW = LAYOUT.PanelW - LAYOUT.LeftBoxW - (LAYOUT.PanelPad * 3)
 	local scrollH = LAYOUT.PanelH - (LAYOUT.PanelPad * 2)
 	local cardW = LAYOUT.CardAspect * scrollH * LAYOUT.CardHeightScale
@@ -713,7 +683,6 @@ function SkinShopPanel:render()
 				AspectType = Enum.AspectType.FitWithinMaxSize,
 			}),
 
-			-- ===== TOP BAR (koin + close), container ber-outline ungu =====
 			TopBar = roundedFrame({
 				Size = scaleSize(LAYOUT.TopBarW, LAYOUT.TopBarH, CANVAS_W, CANVAS_H),
 				Position = scalePos(
@@ -780,14 +749,12 @@ function SkinShopPanel:render()
 				}),
 			}),
 
-			-- ===== PREVIEW WINDOW (3D boat kelihatan lewat sini) =====
 			Preview = React.createElement("Frame", {
 				Size = scaleSize(LAYOUT.PreviewW, LAYOUT.PreviewH, CANVAS_W, CANVAS_H),
 				Position = scalePos(previewX, LAYOUT.PreviewY, CANVAS_W, CANVAS_H),
 				BackgroundTransparency = 1,
 				ZIndex = 6,
 			}, {
-				-- Overlay nama + deskripsi skin, kotak gelap di kiri preview.
 				DescBox = roundedFrame({
 					Size = scaleSize(LAYOUT.DescW, LAYOUT.DescH, LAYOUT.PreviewW, LAYOUT.PreviewH),
 					Position = scalePos(LAYOUT.DescInsetX, LAYOUT.DescInsetY, LAYOUT.PreviewW, LAYOUT.PreviewH),
@@ -858,7 +825,6 @@ function SkinShopPanel:render()
 					end,
 				}),
 
-				-- Tab KAPAL / SKIN di pojok kanan-bawah preview.
 				TabRow = React.createElement("Frame", {
 					AnchorPoint = Vector2.new(1, 1),
 					Size = scaleSize(LAYOUT.TabW * 2 + LAYOUT.TabGap, LAYOUT.TabH, LAYOUT.PreviewW, LAYOUT.PreviewH),
@@ -890,7 +856,6 @@ function SkinShopPanel:render()
 				}),
 			}),
 
-			-- ===== PANEL BAWAH (grid item) =====
 			ShopPanel = roundedFrame({
 				Size = scaleSize(LAYOUT.PanelW, LAYOUT.PanelH, CANVAS_W, CANVAS_H),
 				Position = scalePos(panelX, panelY, CANVAS_W, CANVAS_H),
@@ -901,7 +866,6 @@ function SkinShopPanel:render()
 			}, {
 				Stroke = React.createElement("UIStroke", { Thickness = 4, Color = GOLD_STROKE }),
 
-				-- Kotak besar kiri: preview besar skin terpilih.
 				LeftBox = roundedFrame({
 					Size = scaleSize(
 						LAYOUT.LeftBoxW,
@@ -938,7 +902,6 @@ function SkinShopPanel:render()
 					}),
 				}),
 
-				-- Baris kartu skin (scroll horizontal) di sebelah kanan LeftBox.
 				Items = React.createElement("ScrollingFrame", {
 					Size = scaleSize(
 						LAYOUT.PanelW - LAYOUT.LeftBoxW - (LAYOUT.PanelPad * 3),

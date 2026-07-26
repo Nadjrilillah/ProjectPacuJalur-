@@ -25,8 +25,6 @@ function DanceController.new(boatModel, config)
 end
 
 function DanceController:FindAnimator()
-	-- Utamakan Humanoid milik PlayerDummy supaya animasi dance tidak nyasar ke
-	-- rig di folder Pendayung (yang juga punya Humanoid).
 	local dummy = self.boatModel:FindFirstChild("PlayerDummy", true)
 	local humanoid = dummy and dummy:FindFirstChildWhichIsA("Humanoid", true)
 

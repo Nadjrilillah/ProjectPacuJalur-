@@ -17,17 +17,8 @@ local MenuBoatDisplayService = {}
 MenuBoatDisplayService._initialized = false
 MenuBoatDisplayService._descriptionCache = {}
 
--- Cache string ShirtTemplate/PantsTemplate yang SUDAH ter-resolve oleh Roblox.
--- Penting: description.Shirt berisi CATALOG asset id (mis. 382538295), sedangkan
--- ShirtTemplate butuh TEXTURE id (mis. 382538294) -- beda angka. Cuma
--- ApplyDescription yang bisa me-resolve konversi itu, jadi begitu berhasil kita
--- simpan hasilnya untuk dipakai ulang saat restore manual.
 MenuBoatDisplayService._clothingTemplateCache = {}
 
--- GetHumanoidDescriptionFromUserId dibatasi rate oleh Roblox. Kalau dipanggil
--- berulang (mis. player gonta-ganti skin dengan cepat di shop), panggilan bisa
--- gagal/di-throttle. Cache per UserId supaya kegagalan itu tidak membuat
--- avatar player hilang/tidak kembali saat memilih skin Common lagi.
 local DESCRIPTION_FETCH_RETRIES = 3
 local DESCRIPTION_FETCH_RETRY_DELAY = 0.75
 
@@ -49,18 +40,12 @@ local function getAvatarRigCacheFolder()
 	return folder
 end
 
--- Simpan clone rig lengkap milik player di ServerStorage.AvatarPlayer. Ini jadi
--- ACUAN UTAMA yang persisten selama server hidup (kelihatan langsung di
--- Explorer), tidak tergantung fetch web atau timing player.Character
--- ada/tidaknya saat player pilih skin "Your Avatar" lagi.
 local function storeAvatarRig(player, character)
 	local folder = getAvatarRigCacheFolder()
 	local rigName = avatarRigName(player.UserId)
 
 	local old = folder:FindFirstChild(rigName)
 
-	-- Jangan biarkan rig kosong (karakter yang belum selesai load appearance-nya)
-	-- menimpa rig lama yang sudah lengkap.
 	if old then
 		local oldHasClothing = old:FindFirstChildOfClass("Shirt") or old:FindFirstChildOfClass("Pants")
 		local newHasClothing = character:FindFirstChildOfClass("Shirt")
@@ -126,11 +111,6 @@ local function getStoredAvatarDescription(userId)
 	return nil
 end
 
--- GetAppliedDescription() ternyata TIDAK bisa diandalkan untuk rig yang duduk
--- diam di ServerStorage (tidak tersimulasi) -- terbukti lewat testing: rig-nya
--- punya Shirt/Pants beneran, tapi GetAppliedDescription() mengembalikan
--- description tanpa data baju. Jadi untuk Shirt/Pants, ambil clone LANGSUNG
--- dari instance yang tersimpan, bukan derive lewat HumanoidDescription.
 local function getStoredAvatarClothing(userId)
 	local rig = getStoredAvatarRig(userId)
 	if not rig then
@@ -140,10 +120,6 @@ local function getStoredAvatarClothing(userId)
 	return rig:FindFirstChildOfClass("Shirt"), rig:FindFirstChildOfClass("Pants")
 end
 
--- Salin SELURUH tampilan (baju, warna kulit tiap bagian, aksesoris, wajah) dari
--- rig tersimpan ke dummy dengan menyalin instance-nya langsung. Ini menggantikan
--- ketergantungan pada ApplyDescription yang terbukti tidak konsisten -- kalau
--- instance-nya disalin apa adanya, hasilnya dijamin identik dengan aslinya.
 local function copyAppearanceFromStoredRig(userId, dummy)
 	local rig = getStoredAvatarRig(userId)
 	if not rig then
@@ -214,10 +190,6 @@ local function removeStoredAvatarRig(userId)
 	end
 end
 
--- Ambil description langsung dari karakter player yang sedang live (kalau ada).
--- Ini mencerminkan tampilan ASLI player saat ini di sesi ini, beda dengan
--- GetHumanoidDescriptionFromUserId yang mengambil avatar akun dari web (bisa
--- beda/kosong, terutama saat testing di Studio dengan akun test).
 local function getLiveDescription(player)
 	local character = player.Character
 	if not character then
@@ -241,15 +213,12 @@ local function getLiveDescription(player)
 end
 
 function MenuBoatDisplayService:GetCachedDescription(player)
-	-- Prioritas 1: rig tersimpan di ServerStorage.AvatarPlayer -- acuan utama.
 	local storedDescription = getStoredAvatarDescription(player.UserId)
 	if storedDescription then
 		self._descriptionCache[player.UserId] = storedDescription
 		return storedDescription
 	end
 
-	-- Prioritas 2: rig belum sempat tersimpan (baru join) -- ambil dari
-	-- karakter live sekaligus simpan rig-nya supaya next time pakai prioritas 1.
 	local liveDescription = getLiveDescription(player)
 	if liveDescription then
 		self._descriptionCache[player.UserId] = liveDescription
@@ -540,12 +509,6 @@ function MenuBoatDisplayService:ApplyCharacterSkin(characterSkinId, player)
 		elseif not activePlayer then
 			warn("[MenuBoatDisplayService] Tidak ada player aktif untuk apply avatar ke menu dummy")
 		else
-			-- Bersihkan dulu Shirt/Pants yang ditambahkan MANUAL oleh
-			-- ApplyClothingFromTemplate (skin custom seperti Ksatria Reog).
-			-- ApplyDescription cuma rebuild item yang dia sendiri pasang
-			-- sebelumnya -- item manual seperti ini tidak ikut dihapus, jadi
-			-- baju lama bisa numpuk & tetap kelihatan kalau tidak dibersihkan
-			-- dulu di sini.
 			for _, className in ipairs(CLOTHING_CLASSES) do
 				local existing = dummy:FindFirstChildOfClass(className)
 
@@ -555,11 +518,6 @@ function MenuBoatDisplayService:ApplyCharacterSkin(characterSkinId, player)
 				end
 			end
 
-			-- Cara paling andal: salin langsung SEMUA instance tampilan (baju,
-			-- BodyColors, aksesoris, wajah) dari rig player yang tersimpan di
-			-- ServerStorage.AvatarPlayer. ApplyDescription terbukti tidak
-			-- konsisten untuk kasus ini, jadi dipakai hanya sebagai fallback
-			-- kalau rig belum sempat tersimpan.
 			copyAppearanceFromStoredRig(activePlayer.UserId, dummy)
 
 			local description = self:GetCachedDescription(activePlayer)
@@ -574,9 +532,6 @@ function MenuBoatDisplayService:ApplyCharacterSkin(characterSkinId, player)
 				end
 			end
 
-			-- Kalau baju masih belum terpasang juga, pakai template string yang
-			-- sudah ter-resolve dari cache (texture id yang benar, bukan catalog
-			-- id -- pemasangan manual dari description.Shirt tidak akan bekerja).
 			local cachedTemplates = self._clothingTemplateCache[activePlayer.UserId]
 
 			if cachedTemplates then
@@ -595,8 +550,6 @@ function MenuBoatDisplayService:ApplyCharacterSkin(characterSkinId, player)
 				end
 			end
 
-			-- Simpan template hasil apply yang berhasil supaya restore berikutnya
-			-- punya acuan texture id yang benar.
 			local appliedShirt = dummy:FindFirstChildOfClass("Shirt")
 			local appliedPants = dummy:FindFirstChildOfClass("Pants")
 
@@ -644,11 +597,6 @@ function MenuBoatDisplayService:ApplyForPlayer(player, playEffect)
 	self:ApplyCharacterSkin(data.EquippedCharacterSkin or SkinConfig.DefaultCharacterSkinId, player)
 end
 
--- Simpan rig + HumanoidDescription player begitu avatarnya SELESAI dimuat
--- (event ini paling bisa diandalkan, tidak tergantung timing shop/Character
--- ada-atau-tidak). Rig-nya disimpan ke ServerStorage.AvatarPlayer sebagai acuan
--- utama yang dipakai ulang tiap kali player memilih skin Common ("Your
--- Avatar"), termasuk setelah gonta-ganti ke skin lain.
 local function captureDescriptionFromCharacter(service, character)
 	local player = Players:GetPlayerFromCharacter(character)
 
@@ -670,8 +618,6 @@ local function captureDescriptionFromCharacter(service, character)
 		service._descriptionCache[player.UserId] = description
 	end
 
-	-- Ambil ShirtTemplate/PantsTemplate yang sudah ter-resolve dari karakter
-	-- asli player -- ini sumber paling akurat untuk texture id-nya.
 	local shirt = character:FindFirstChildOfClass("Shirt")
 	local pants = character:FindFirstChildOfClass("Pants")
 

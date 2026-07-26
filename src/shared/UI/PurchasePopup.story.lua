@@ -7,7 +7,6 @@ local PurchasePopup = require(script.Parent:WaitForChild("PurchasePopup"))
 
 local e = React.createElement
 
--- Contoh skin per-rarity biar bisa dilihat semua variasi warnanya.
 local SAMPLES = {
 	{ Rarity = "Common", SkinName = "Kapal Kayu", Icon = "rbxassetid://0" },
 	{ Rarity = "Uncommon", SkinName = "Kapal Hijau", Icon = "rbxassetid://0" },
@@ -21,7 +20,6 @@ local function PurchasePopupStory()
 	local token, setToken = React.useState(1)
 	local visible, setVisible = React.useState(true)
 
-	-- Ganti rarity berikutnya + putar ulang animasi belinya.
 	local function nextSample()
 		setIndex(function(previous)
 			return (previous % #SAMPLES) + 1
@@ -50,7 +48,6 @@ local function PurchasePopupStory()
 			end,
 		}),
 
-		-- Tombol kontrol story: ganti rarity / mainkan ulang animasi.
 		NextButton = e("TextButton", {
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.fromScale(0.5, 0.97),

@@ -24,8 +24,6 @@ local RARITY_LABELS = {
 	Limited = "LIMITED",
 }
 
--- Ray sunburst berputar di belakang ikon. Isi id-nya kalau punya asset sunburst;
--- kalau kosong (rbxassetid://0), ray-nya otomatis dilewati.
 local RAYS_IMAGE_ID = "rbxassetid://0"
 local GLOW_IMAGE_ID = "rbxasset://textures/particles/glow.dds"
 
@@ -164,7 +162,6 @@ function PurchasePopup:render()
 			end
 		end,
 	}, {
-		-- Glow lembut berdenyut di belakang card (warna rarity).
 		Glow = React.createElement("ImageLabel", {
 			ref = self.glowRef,
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -177,7 +174,6 @@ function PurchasePopup:render()
 			ZIndex = 99,
 		}),
 
-		-- Sunburst ray berputar (opsional, muncul kalau RAYS_IMAGE_ID diisi).
 		Rays = isValidImage(RAYS_IMAGE_ID) and React.createElement("ImageLabel", {
 			ref = self.raysRef,
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -202,7 +198,6 @@ function PurchasePopup:render()
 			Corner = React.createElement("UICorner", { CornerRadius = UDim.new(0, 24) }),
 			Stroke = React.createElement("UIStroke", { Thickness = 3, Color = color }),
 
-			-- Gradient latar card, gelap ke tint rarity halus.
 			Gradient = React.createElement("UIGradient", {
 				Rotation = 90,
 				Color = ColorSequence.new({
@@ -211,7 +206,6 @@ function PurchasePopup:render()
 				}),
 			}),
 
-			-- Emitter partikel (burst sekali + sparkle terus).
 			Burst = React.createElement(Emitter2DField, {
 				Size = UDim2.fromScale(1, 1),
 				Position = UDim2.fromScale(0.5, 0.42),
@@ -232,7 +226,6 @@ function PurchasePopup:render()
 				Continuous = true,
 			}),
 
-			-- Kilau diagonal yang menyapu sekali pas card muncul (di-clip ke bentuk card).
 			ShineClip = React.createElement("Frame", {
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,

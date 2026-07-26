@@ -1,9 +1,6 @@
 local AnimationPlayer = {}
 
 AnimationPlayer.Default = {
-	-- Animasi mendayung. Pendayung yang duduk di sisi kanan kapal memakai
-	-- RowerAnimation, yang di sisi kiri memakai RowerAnimationLeft.
-	-- Kalau RowerAnimationLeft dikosongkan, semua pendayung pakai animasi kanan.
 	RowerAnimation = "rbxassetid://96499566303163",
 	RowerAnimationLeft = "rbxassetid://80068817577953",
 

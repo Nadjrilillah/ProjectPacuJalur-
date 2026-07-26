@@ -3,8 +3,6 @@ local StarterGui = game:GetService("StarterGui")
 
 local MobileSetup = {}
 
--- Kunci orientasi ke landscape (LandscapeSensor = boleh landscape kiri/kanan, tapi
--- tidak pernah portrait). Di-pcall biar aman kalau ada versi yang beda.
 function MobileSetup.ForceLandscape()
 	pcall(function()
 		StarterGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor

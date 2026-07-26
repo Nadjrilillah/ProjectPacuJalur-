@@ -10,8 +10,6 @@ local function StoryCanvas()
 	local statusText, setStatusText = React.useState("Story Preview")
 	local busy, setBusy = React.useState(false)
 
-	-- Notifikasi menyala dari awal supaya badge merah di Reward & Quest langsung
-	-- kelihatan. Badge hilang setelah tombolnya diklik (seperti di game).
 	local rewardBadge, setRewardBadge = React.useState(true)
 	local questBadge, setQuestBadge = React.useState(true)
 
@@ -56,7 +54,6 @@ local function StoryCanvas()
 			end,
 		}),
 
-		-- Tombol khusus story untuk menyalakan ulang notifikasinya.
 		ResetBadges = e("TextButton", {
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.fromScale(0.5, 0.99),

@@ -8,20 +8,13 @@ local AnimationPlayer = require(
 	ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Classes"):WaitForChild("AnimationPlayer")
 )
 
--- Nama folder di dalam model boat yang berisi rig/NPC pendayung. Boat yang tidak
--- punya folder ini tetap aman (dilewati tanpa error).
 local ROWER_FOLDER_NAME = "Pendayung"
 
--- Semua model/part di dalam rig yang namanya diawali ini dianggap dayung.
--- Jadi "Dayung", "DayungKiri", "DayungKanan" dst. semuanya ikut terdeteksi.
 local PADDLE_NAME_PREFIX = "Dayung"
 
--- Kandidat part tangan tempat dayung di-weld, dicari berurutan per sisi.
 local GRIP_PART_NAMES_RIGHT = { "RightHandGrip", "HandGrip", "RightHand", "Right Arm" }
 local GRIP_PART_NAMES_LEFT = { "LeftHandGrip", "LeftHand", "Left Arm" }
 
--- Folder berisi template dayung per skin, mis. ServerStorage.PaddleSkins.DayungNaga.
--- Skin kapal memilih dayungnya lewat field PaddleModel di SkinConfig.
 local PADDLE_TEMPLATES_FOLDER_NAME = "PaddleSkins"
 
 local BoatAvatarService = {}
@@ -30,14 +23,8 @@ BoatAvatarService._spawnPool = nil
 BoatAvatarService._spawnIndex = 0
 BoatAvatarService._descriptionCache = {}
 
--- Track animasi pendayung per nama model kapal, dipakai untuk mempercepat
--- gerakan mendayung saat kapal melaju kencang.
 BoatAvatarService._rowerTracks = {}
 
--- Kecepatan pemutaran animasi mendayung dipetakan dari kecepatan kapal.
--- ROWER_RATE_MIN dipakai saat kapal diam, ROWER_RATE_MAX saat kapal mencapai
--- ROWER_SPEED_REFERENCE. Atur angka ini kalau gerakannya terasa terlalu
--- pelan/cepat.
 local ROWER_RATE_MIN = 0.55
 local ROWER_RATE_MAX = 1.9
 local ROWER_SPEED_REFERENCE = 90
@@ -47,9 +34,6 @@ local function computeRowerRate(boatSpeed)
 	return ROWER_RATE_MIN + (ROWER_RATE_MAX - ROWER_RATE_MIN) * alpha
 end
 
--- Seberapa acak fase awal tiap pendayung, dalam pecahan panjang animasi.
--- 0 = serempak sempurna, 0.08 = sedikit tidak rapi (lebih hidup),
--- 1 = benar-benar acak (terlihat berantakan untuk balapan).
 local ROWER_PHASE_JITTER = 0.08
 
 local function isValidAnimationId(animationId)
@@ -58,17 +42,9 @@ local function isValidAnimationId(animationId)
 		and animationId ~= "rbxassetid://0"
 end
 
--- GetHumanoidDescriptionFromUserId dibatasi rate oleh Roblox. Di-cache per
--- UserId supaya dummy utama dan semua rig pendayung (yang butuh description
--- UserId yang sama) tidak masing-masing memanggil API-nya sendiri, dan supaya
--- kegagalan/throttle tidak membuat avatar gagal ter-apply.
 local DESCRIPTION_FETCH_RETRIES = 3
 local DESCRIPTION_FETCH_RETRY_DELAY = 0.75
 
--- Ambil description langsung dari karakter player yang sedang live (kalau ada).
--- Ini mencerminkan tampilan ASLI player saat ini di sesi ini, beda dengan
--- GetHumanoidDescriptionFromUserId yang mengambil avatar akun dari web (bisa
--- beda/kosong, terutama saat testing di Studio dengan akun test).
 local function getLiveDescription(livePlayer)
 	local character = livePlayer and livePlayer.Character
 	if not character then
@@ -91,9 +67,6 @@ local function getLiveDescription(livePlayer)
 	return nil
 end
 
--- livePlayer bersifat opsional: kalau diisi dan karakternya ada, description
--- diambil langsung darinya (instan, akurat, tanpa panggilan web). Dipakai untuk
--- player asli; bot tidak punya karakter live jadi selalu fallback ke fetch web.
 function BoatAvatarService:GetCachedDescription(userId, livePlayer)
 	local cached = self._descriptionCache[userId]
 
@@ -160,12 +133,6 @@ local function findRigRoot(rig)
 	return rig:FindFirstChild("HumanoidRootPart") or rig:FindFirstChildWhichIsA("BasePart")
 end
 
--- Tentukan pendayung ini duduk di sisi mana kapal.
---
--- Prioritas 1: nama rig ("RigKiri" / "RigKanan") kalau kamu mau menentukan manual.
--- Prioritas 2: otomatis dari posisi rig relatif terhadap titik tengah kapal --
--- rig di sebelah kiri lambung otomatis mendayung ke kiri. Jadi kalau kamu
--- menggeser rig di Studio, sisinya ikut menyesuaikan sendiri.
 local function getRigSide(boat, rig)
 	local name = string.lower(rig.Name)
 
@@ -208,7 +175,6 @@ local function findGripPart(rig, gripNames)
 	return nil
 end
 
--- Tentukan sisi dayung dari namanya: "DayungKiri" -> kiri, sisanya -> kanan.
 local function isLeftPaddle(paddle)
 	return string.find(string.lower(paddle.Name), "kiri", 1, true) ~= nil
 		or string.find(string.lower(paddle.Name), "left", 1, true) ~= nil
@@ -228,8 +194,6 @@ local function collectPaddleParts(paddle)
 	return parts
 end
 
--- Kumpulkan SEMUA dayung di rig (kiri & kanan). Model/part apa pun yang namanya
--- diawali "Dayung" dianggap dayung.
 local function collectPaddles(rig)
 	local paddles = {}
 
@@ -237,7 +201,6 @@ local function collectPaddles(rig)
 		if string.sub(descendant.Name, 1, #PADDLE_NAME_PREFIX) == PADDLE_NAME_PREFIX then
 			local isPaddleRoot = descendant:IsA("BasePart") or descendant:IsA("Model")
 
-			-- Lewati kalau ini cuma part di DALAM model dayung yang sudah didata.
 			local alreadyCovered = false
 			for _, existing in ipairs(paddles) do
 				if descendant:IsDescendantOf(existing) then
@@ -255,8 +218,6 @@ local function collectPaddles(rig)
 	return paddles
 end
 
--- Cek apakah dayung SUDAH punya weld ke rig (mis. dibuat lewat Easy Weld di
--- Studio). Kalau sudah, jangan bikin weld baru -- biarkan setup buatan tangan.
 local function paddleAlreadyWelded(paddle, parts)
 	for _, part in ipairs(parts) do
 		for _, child in ipairs(part:GetChildren()) do
@@ -489,8 +450,6 @@ end
 
 local CLOTHING_CLASSES = { "Shirt", "Pants" }
 
--- Ganti HANYA Shirt & Pants pada dummy dari template skin. Body, wajah, warna
--- kulit, dan aksesoris milik player/bot TIDAK disentuh sama sekali.
 function BoatAvatarService:ApplyClothingFromTemplate(dummy, template)
 	if not template then
 		return
@@ -526,9 +485,6 @@ function BoatAvatarService:ApplyCharacterSkin(boat, characterSkinId, player, bot
 	boat:SetAttribute("CharacterSkinId", skin.Id or "DefaultCharacter")
 	boat:SetAttribute("CharacterIcon", skin.Icon)
 
-	-- Selalu mulai dari avatar asli player/bot (badan, wajah, warna kulit,
-	-- aksesoris) supaya skin custom yang cuma baju+celana tidak menghapus
-	-- aksesoris asli milik player.
 	if player then
 		self:ApplyRobloxAvatar(player, dummy)
 	elseif botUserId then
@@ -578,9 +534,6 @@ function BoatAvatarService:GetRigAnimator(rig)
 	return animator
 end
 
--- Anchor hanya root rig; sisanya un-anchor + massless supaya animasi bisa
--- menggerakkannya. Boat digerakkan lewat PivotTo, jadi root yang di-anchor
--- tetap ikut bergerak bersama boat (pola yang sama dengan PlayerDummy).
 function BoatAvatarService:PrepareRowerRig(rig)
 	local root = findRigRoot(rig)
 
@@ -628,12 +581,6 @@ function BoatAvatarService:GetPaddleTemplate(paddleModelName)
 	return template
 end
 
--- Tukar dayung bawaan rig dengan template dari ServerStorage.PaddleSkins.
---
--- Yang dipertahankan: NAMA model dayung, NAMA part pegangan, NAMA + C0/C1 dari
--- Motor6D-nya, dan posisi/orientasi dayung relatif terhadap tangan. Ini krusial
--- karena animasi menggerakkan Motor6D berdasarkan NAMA -- kalau namanya berubah,
--- dayung tidak akan ikut teranimasi.
 local function swapPaddleModel(rig, oldPaddle, template)
 	if not oldPaddle:IsA("Model") then
 		warn("[BoatAvatarService] Dayung bukan Model, swap dilewati:", oldPaddle.Name)
@@ -647,8 +594,6 @@ local function swapPaddleModel(rig, oldPaddle, template)
 		return nil
 	end
 
-	-- Rekam joint yang menyambungkan dayung lama ke rig, supaya bisa dibuat ulang
-	-- persis sama untuk dayung baru.
 	local jointInfo = nil
 
 	for _, part in ipairs(collectPaddleParts(oldPaddle)) do
@@ -693,8 +638,6 @@ local function swapPaddleModel(rig, oldPaddle, template)
 	end
 
 	if jointInfo then
-		-- Cari part pegangan dengan nama sama di dayung baru; kalau tidak ada,
-		-- pakai PrimaryPart-nya.
 		local newPaddlePart = newPaddle:FindFirstChild(jointInfo.PaddlePartName, true)
 
 		if not (newPaddlePart and newPaddlePart:IsA("BasePart")) then
@@ -729,17 +672,9 @@ local function swapPaddleModel(rig, oldPaddle, template)
 	return newPaddle
 end
 
--- Nama attachment di tangan rig (bawaan R15) dan di dayung, dipakai untuk
--- menentukan titik genggaman saat dayung dipasang dari nol.
 local HAND_GRIP_ATTACHMENT_NAMES = { "RightGripAttachment", "GripAttachment" }
 local PADDLE_GRIP_ATTACHMENT_NAMES = { "GripAttachment", "RightGripAttachment" }
 
--- Koreksi posisi/rotasi dayung terhadap titik genggaman tangan.
--- HANYA dipakai saat dayung dipasang dari template ke rig yang belum punya
--- dayung. Kalau rig sudah bawa dayung sendiri, offset aslinya yang dipakai.
---
--- Vector3 = geser (studs) sumbu X/Y/Z, angles = putar (derajat) X/Y/Z.
--- Atur angka-angka ini sampai dayungnya pas di tangan.
 local PADDLE_GRIP_OFFSET = CFrame.new(0, 0, 0)
 	* CFrame.Angles(math.rad(0), math.rad(0), math.rad(0))
 
@@ -753,11 +688,6 @@ local function findAttachment(instance, names)
 	return nil
 end
 
--- Pasang dayung baru ke rig yang belum punya dayung sama sekali.
---
--- Motor6D dibuat dengan Part0 = tangan, Part1 = part pegangan dayung. Nama part
--- pegangan itulah yang dicari animasi, jadi harus sama dengan yang dipakai waktu
--- bikin animasi di Moon Animator (defaultnya "Handle").
 local function attachNewPaddle(rig, template, handPart)
 	local paddle = template:Clone()
 	paddle.Name = PADDLE_NAME_PREFIX
@@ -783,7 +713,6 @@ local function attachNewPaddle(rig, template, handPart)
 		end
 	end
 
-	-- Satukan sisa part dayung ke handle supaya kaku.
 	for _, descendant in ipairs(paddle:GetDescendants()) do
 		if descendant:IsA("BasePart") and descendant ~= handle then
 			local innerWeld = Instance.new("WeldConstraint")
@@ -823,7 +752,6 @@ function BoatAvatarService:ApplyPaddleSkin(rig, paddleModelName, side)
 		return
 	end
 
-	-- Rig belum punya dayung: pasang baru dari template, ke tangan sesuai sisi.
 	local gripNames = (side == "Left") and GRIP_PART_NAMES_LEFT or GRIP_PART_NAMES_RIGHT
 	local handPart = findGripPart(rig, gripNames)
 
@@ -839,9 +767,6 @@ function BoatAvatarService:ApplyPaddleSkin(rig, paddleModelName, side)
 	attachNewPaddle(rig, template, handPart)
 end
 
--- Menempelkan model dayung ke tangan rig. Karena animasi menggerakkan lengan,
--- dayung yang di-weld rigid ke tangan otomatis ikut bergerak. Posisi pegangan
--- diambil dari posisi dayung saat ini di Studio (letakkan dulu di tangan).
 function BoatAvatarService:WeldPaddleToRig(rig)
 	local paddles = collectPaddles(rig)
 
@@ -862,7 +787,6 @@ function BoatAvatarService:WeldPaddleToRig(rig)
 			continue
 		end
 
-		-- Dayung harus un-anchor & massless supaya bisa ikut gerakan tangan.
 		local parts = collectPaddleParts(paddle)
 		for _, part in ipairs(parts) do
 			part.Anchored = false
@@ -870,12 +794,10 @@ function BoatAvatarService:WeldPaddleToRig(rig)
 			part.Massless = true
 		end
 
-		-- Kalau sudah di-weld manual di Studio (Easy Weld), jangan diutak-atik.
 		if paddleAlreadyWelded(paddle, parts) then
 			continue
 		end
 
-		-- Satukan semua part dayung ke paddleRoot supaya kaku.
 		for _, part in ipairs(parts) do
 			if part ~= paddleRoot then
 				local innerWeld = Instance.new("WeldConstraint")
@@ -935,8 +857,6 @@ function BoatAvatarService:PlayRowerAnimation(rig, side)
 	track.Priority = Enum.AnimationPriority.Idle
 	track:Play()
 
-	-- Pacu jalur asli mendayung SEREMPAK, jadi fase awalnya sengaja dibuat
-	-- hampir sama. Jitter kecil cuma supaya tidak terlihat kaku seperti robot.
 	if ROWER_PHASE_JITTER > 0 then
 		task.spawn(function()
 			for _ = 1, 30 do
@@ -955,7 +875,6 @@ function BoatAvatarService:PlayRowerAnimation(rig, side)
 	return track
 end
 
--- Terapkan baju/avatar (HumanoidDescription) ke satu rig pendayung.
 function BoatAvatarService:ApplyDescriptionToRig(rig, description)
 	if not description then
 		return
@@ -974,9 +893,6 @@ function BoatAvatarService:ApplyDescriptionToRig(rig, description)
 	local ok, err = pcall(function()
 		local copy = description:Clone()
 
-		-- Netralkan skala tubuh. Kalau skala player ikut diterapkan, rig R15 akan
-		-- berubah ukuran, sementara C0/C1 Motor6D dayung dikalibrasi untuk ukuran
-		-- tangan asli di Studio -- dayung jadi melenceng dari genggaman.
 		copy.BodyTypeScale = 1
 		copy.DepthScale = 1
 		copy.HeadScale = 1
@@ -984,9 +900,6 @@ function BoatAvatarService:ApplyDescriptionToRig(rig, description)
 		copy.ProportionScale = 1
 		copy.WidthScale = 1
 
-		-- Jangan tukar MeshPart tubuh dengan bundle avatar (Rthro dll). Kalau
-		-- RightHand diganti instance baru, Motor6D dayung kehilangan Part0-nya
-		-- dan dayung lepas dari tangan. Baju, warna, wajah & aksesoris tetap ikut.
 		copy.Head = 0
 		copy.Torso = 0
 		copy.LeftArm = 0
@@ -1002,9 +915,6 @@ function BoatAvatarService:ApplyDescriptionToRig(rig, description)
 	end
 end
 
--- Dipanggil per-boat. Aman kalau boat tidak punya folder pendayung.
--- userId = UserId player pemilik boat, atau UserId bot; semua pendayung
--- akan memakai baju/avatar yang sama dengan itu.
 function BoatAvatarService:SetupRowers(boat, userId, livePlayer, paddleModelName)
 	local folder = self:GetRowerFolder(boat)
 	if not folder then
@@ -1038,9 +948,6 @@ function BoatAvatarService:SetupRowers(boat, userId, livePlayer, paddleModelName
 	self._rowerTracks[boat.Name] = tracks
 end
 
--- Sesuaikan kecepatan animasi mendayung dengan kecepatan kapal.
--- states = { [namaModelKapal] = { S = kecepatan } }, sama dengan payload
--- kinematics yang sudah dikirim RaceService tiap 0.1 detik.
 function BoatAvatarService:UpdateRowerSpeeds(states)
 	if type(states) ~= "table" then
 		return
@@ -1071,7 +978,6 @@ function BoatAvatarService:PrepareKinematic(boat)
 			if dummy and descendant:IsDescendantOf(dummy) then
 				descendant.Anchored = (descendant == dummyRoot)
 			elseif rowerFolder and descendant:IsDescendantOf(rowerFolder) then
-				-- Rig pendayung diurus SetupRowers; jangan di-anchor semua di sini.
 			else
 				descendant.Anchored = true
 			end

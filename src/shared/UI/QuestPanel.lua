@@ -59,8 +59,6 @@ local LAYOUT = {
 	ClaimH = 52,
 	ClaimMarginRight = 40,
 
-	-- Batas ukuran font tiap teks. Naikkan kalau mau teksnya makin besar
-	-- (teks pakai TextScaled, jadi angka ini yang jadi plafonnya).
 	NameMaxSize = 32,
 	DescMaxSize = 20,
 	RewardMaxSize = 30,
@@ -398,7 +396,7 @@ function QuestPanel:render()
 						Position = scalePos(PANEL_W - LAYOUT.CloseMargin, LAYOUT.CloseMargin, PANEL_W, PANEL_H),
 						BackgroundColor3 = CLOSE_RED,
 						BorderSizePixel = 0,
-						Image = "rbxassetid://112754487055583",	
+						Image = "rbxassetid://112754487055583",
 						ZIndex = 31,
 						[React.Event.Activated] = function()
 							if self.props.OnClose then

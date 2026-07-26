@@ -62,11 +62,6 @@ function MainMenuService:PlayDummyMenuAnimation(dummy)
 	self._activeDummyAnimationTrack = animationTrack
 end
 
--- Avatar/skin karakter menu dummy dimiliki sepenuhnya oleh MenuBoatDisplayService
--- (satu-satunya sumber kebenaran, sudah pakai cache + live Character
--- description). Di sini cuma memutar animasi idle-nya setelah avatar ter-apply
--- -- JANGAN fetch/apply description sendiri di sini, itu yang dulu menimpa
--- hasil yang sudah benar dari MenuBoatDisplayService.
 function MainMenuService:StartMenuIdleAnimation(player)
 	local dummy = MenuBoatDisplayService:GetMenuDummy()
 

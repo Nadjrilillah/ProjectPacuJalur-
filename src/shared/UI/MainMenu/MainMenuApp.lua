@@ -10,25 +10,17 @@ end
 local QUEST_ICON_ID = "rbxassetid://91500407971193"
 local REWARD_ICON_ID = "rbxassetid://110739482515116"
 local BADGE_IMAGE_ID = "rbxassetid://138327140288678"
--- Semua posisi/ukuran dalam skala layar (0-1). Atur di sini kalau mau menggeser
--- elemen main menu.
 local LAYOUT = {
-	-- ===== CONTAINER KIRI =====
-	-- Membungkus logo + tombol Start/Store/Setting jadi satu. Geser PanelX/PanelY
-	-- untuk memindahkan SEMUANYA sekaligus (naik/turun/kiri/kanan).
 	PanelX = 0.02,
 	PanelY = 0.15,
 	PanelW = 0.32,
 	PanelH = 0.92,
 
-	-- Posisi & ukuran di bawah ini RELATIF terhadap container di atas.
-	-- 0 = tepi atas/kiri container, 1 = tepi bawah/kanan container.
 	LogoX = 0,
 	LogoY = 0,
 	LogoW = 0.94,
 	LogoH = 0.28,
 
-	-- Tumpukan tombol (Start / Store / Setting).
 	MenuX = 0.03,
 	MenuY = 0.33,
 	MenuW = 0.94,
@@ -38,27 +30,19 @@ local LAYOUT = {
 	StartH = 0.30,
 	SecondaryH = 0.24,
 
-	-- Tombol Reward & Quest. Posisinya titik TENGAH tombol (anchor 0.5, 0.5),
-	-- jadi angka 0.5 = benar-benar di tengah layar.
 	SideX = 0.8,
 	RewardY = 0.35,
 	QuestY = 0.62,
 
-	-- Ukuran tombol Reward/Quest dalam skala layar.
 	SideButtonW = 0.16,
 	SideButtonH = 0.22,
 
-	-- Badge notifikasi (titik merah) di tombol Reward/Quest.
-	-- Posisi relatif terhadap tombolnya: 0 = tepi kiri/atas, 1 = tepi kanan/bawah.
-	-- Nilai di luar 0-1 berarti menonjol keluar dari tombol.
 	BadgeX = 0.8,
 	BadgeY = -0.1,
 	BadgeW = 0.16,
 	BadgeH = 0.32,
 }
 
--- Gambar badge notifikasi. Kosongkan (atau isi "rbxassetid://0") kalau mau
--- kembali memakai titik merah polos tanpa gambar.
 
 
 local function FullImageButton(props)
@@ -265,7 +249,6 @@ local function MenuIconButton(props)
 			Image = isValidImage(BADGE_IMAGE_ID) and BADGE_IMAGE_ID or "",
 			ScaleType = Enum.ScaleType.Fit,
 
-			-- Kalau tidak ada gambar, jatuh balik ke bulatan merah polos.
 			BackgroundColor3 = Color3.fromRGB(224, 58, 58),
 			BackgroundTransparency = 0,
 			BorderSizePixel = 0,
@@ -311,8 +294,6 @@ local function MainMenuApp(props)
 			OnActivated = props.OnReward,
 		}),
 
-		-- Container kiri: logo + tombol utama. Geser LAYOUT.PanelX / PanelY untuk
-		-- memindahkan logo DAN semua tombol sekaligus.
 		LeftPanel = e("Frame", {
 			Name = "LeftPanel",
 
@@ -341,7 +322,6 @@ local function MainMenuApp(props)
 			ZIndex = 2,
 		}),
 
-		-- Tombol utama ditumpuk vertikal di sisi kiri.
 		MenuBar = e("Frame", {
 			Name = "MenuBar",
 
