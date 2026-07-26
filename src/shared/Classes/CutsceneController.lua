@@ -62,7 +62,7 @@ function CutsceneController.Play(name, options)
 
 	if CutsceneController._isPlaying then
 		if onFinished then
-			task.spawn(onFinished)
+			task.spawn(onFinished, true)
 		end
 		return
 	end
@@ -73,7 +73,7 @@ function CutsceneController.Play(name, options)
 	local finished = false
 	local connection = nil
 
-	local function finish()
+	local function finish(wasSkipped)
 		if finished then
 			return
 		end
@@ -100,12 +100,12 @@ function CutsceneController.Play(name, options)
 		CutsceneController._isPlaying = false
 
 		if onFinished then
-			task.spawn(onFinished)
+			task.spawn(onFinished, wasSkipped == true)
 		end
 	end
 
 	if skip then
-		finish()
+		finish(true)
 		return
 	end
 
@@ -113,7 +113,7 @@ function CutsceneController.Play(name, options)
 
 	if not definition then
 		warn(string.format("[CutsceneController] Cutscene '%s' tidak terdaftar, dilewati", tostring(name)))
-		finish()
+		finish(true)
 		return
 	end
 
@@ -121,7 +121,7 @@ function CutsceneController.Play(name, options)
 
 	if not folderName then
 		warn(string.format("[CutsceneController] Cutscene '%s' tidak punya FolderName, dilewati", tostring(name)))
-		finish()
+		finish(true)
 		return
 	end
 
@@ -143,7 +143,7 @@ function CutsceneController.Play(name, options)
 				tostring(name)
 			)
 		)
-		finish()
+		finish(true)
 		return
 	end
 
@@ -153,7 +153,7 @@ function CutsceneController.Play(name, options)
 
 	if not humanoid or not rootPart then
 		warn("[CutsceneController] Humanoid/HumanoidRootPart tidak ditemukan, cutscene dilewati")
-		finish()
+		finish(true)
 		return
 	end
 
@@ -187,7 +187,7 @@ function CutsceneController.Play(name, options)
 			return
 		end
 
-		finish()
+		finish(false)
 	end)
 end
 

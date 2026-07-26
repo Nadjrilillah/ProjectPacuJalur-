@@ -6,7 +6,17 @@ local SoundService = game:GetService("SoundService")
 
 local React = require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("react"))
 local signal = require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("signal"))
+local Emitter2DField = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UI"):WaitForChild("Emitter2DField"))
 
+local function findQTESpeedVFXTemplate()
+	local vfxFolder = ReplicatedStorage:FindFirstChild("VFX")
+
+	if not vfxFolder then
+		return nil
+	end
+
+	return vfxFolder:FindFirstChild("QTESpeed")
+end
 
 local function damp(current, target, k, dt)
 	local alpha = 1 - math.exp(-k * dt)
@@ -132,6 +142,10 @@ local MAX_UI_SCALE = 1.35
 
 local TOUCH_EXTRA_SHRINK = 0.8
 
+local SPEED_VFX_OFFSET_X = 50	
+local SPEED_VFX_OFFSET_Y = 50
+local SPEED_VFX_SCALE = 1.6
+
 local function ComputeUIScale(isTouchDevice)
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -160,7 +174,6 @@ function QTEBoat:init()
 	self.Failed = signal.new()
 	self.Closed = signal.new()
 
-
 	self.sfx = {
 		Great = self.props.GreatSoundId or "rbxassetid://106212958625152",
 		Perfect = self.props.PerfectSoundId or "rbxassetid://72794455188268",
@@ -188,11 +201,6 @@ function QTEBoat:init()
 		self.zoneCenter = math.random(0, 359)
 	end
 
-	-- NOTE: speed/maxSpeed here are the *boat's* movement speed used to
-	-- drive the SpeedMeter fill (RenderSpeedMeter/alphaBinding below).
-	-- They are unrelated to self.currentSpeed, which only drives the QTE
-	-- needle. They stay at these defaults (0 / SpeedMeterMax) until
-	-- BindSpeed() successfully attaches to workspace.Boats.PlayerBoat.
 	self.speed = 0
 	self.maxSpeed = self.props.SpeedMeterMax or 90
 
@@ -204,8 +212,6 @@ function QTEBoat:init()
 	self.scaleRef = React.createRef()
 	self.groupRef = React.createRef()
 
-	-- RenderStepped dt smoothing, same approach as Boat.lua/CameraBoat: a
-	-- single spiked mobile frame can no longer cause a visible needle stutter.
 	self._smoothedDt = 1 / 60
 	self._dtSmoothing = self.props.DtSmoothing or 10
 	self._maxDt = self.props.MaxDt or (1 / 20)
@@ -223,25 +229,10 @@ function QTEBoat:init()
 	self.uiScale = ComputeUIScale(self.isTouchDevice)
 	self.uiScaleBinding, self.setUIScale = React.createBinding(self.uiScale)
 
-	-- ============================================================
-	-- SPEED TEXT GRADIENT SPIN
-	-- Drives the UIGradient.Rotation on the SPEED value text. Sits at 0
-	-- (effectively still) while speed/maxSpeed is under
-	-- HighSpeedGradientThreshold, and spins continuously once over it.
-	-- _textGradientSpin is a 0..1 factor eased with the same damp() used
-	-- for the needle, so the spin ramps up/down instead of snapping on
-	-- the instant the threshold is crossed.
-	-- ============================================================
 	self._textGradientSpin = 0
 	self._textGradientAngle = 0
 	self.gradientRotationBinding, self.setGradientRotation = React.createBinding(0)
 
-	-- Binding turunan dari angleBinding: true kalau posisi jarum saat
-	-- ini sedang berada di dalam zona hit (Great/Perfect), false kalau
-	-- di luar zona. Dihitung ulang otomatis tiap frame (mengikuti
-	-- angleBinding) tanpa memicu re-render, dan selalu membaca
-	-- self.zoneCenter/self.zoneAngleSize TERBARU (bukan snapshot lama)
-	-- karena keduanya dibaca langsung dari self di dalam closure.
 	self.inZoneBinding = self.angleBinding:map(function(currentAngle)
 		local diff = self:GetAngleDiff(currentAngle, self.zoneCenter)
 		return diff <= self.zoneAngleSize / 2
@@ -254,6 +245,7 @@ function QTEBoat:init()
 		paused = false,
 		visible = true,
 		flashResult = nil,
+		speedTier = 0,
 	})
 end
 
@@ -291,9 +283,6 @@ function QTEBoat:didMount()
 		self.angle = (self.angle + self.currentSpeed * dt * self.rotDir) % 360
 		self.setAngle(self.angle)
 
-		-- Drive the SPEED text's gradient spin off the *boat* speed meter
-		-- (self.speed/self.maxSpeed), not the QTE needle speed - "high
-		-- speed" here means the boat is actually going fast.
 		local speedAlpha = 0
 		if self.maxSpeed and self.maxSpeed > 0 then
 			speedAlpha = math.clamp(self.speed / self.maxSpeed, 0, 1)
@@ -305,6 +294,18 @@ function QTEBoat:didMount()
 			self._textGradientAngle + dt * (self.props.GradientSpinSpeed or 260) * self._textGradientSpin
 		) % 360
 		self.setGradientRotation(self._textGradientAngle)
+
+		local vfxTier = 0
+
+		if self.speed >= (self.props.SpeedVFXHighSpeed or 70) then
+			vfxTier = 2
+		elseif self.speed >= (self.props.SpeedVFXSpeed or 50) then
+			vfxTier = 1
+		end
+
+		if vfxTier ~= self.state.speedTier then
+			self:setState({ speedTier = vfxTier })
+		end
 	end)
 
 	self.inputConn = UserInputService.InputBegan:Connect(function(input, gp)
@@ -344,22 +345,6 @@ function QTEBoat:didMount()
 	self:BindSpeed()
 end
 
--- ============================================================
--- FIX: speed meter fill was permanently stuck invisible whenever
--- workspace.Boats or Boats.PlayerBoat took longer than 10s to exist
--- (slow join, late boat spawn, character respawn timing, etc). The
--- old code used WaitForChild(name, 10) and simply gave up on timeout,
--- which meant self.speed/self.maxSpeed never left their init defaults
--- and alphaBinding stayed at 0 forever - so the Fill ImageLabel (which
--- is sized as 100% of the alpha-driven Mask) rendered at zero height
--- for the rest of the session, even though the asset itself was fine.
---
--- Since this whole function already runs inside task.spawn (off the
--- main render thread), there's no real reason to cap the wait - it
--- can safely wait indefinitely without blocking anything else. Added
--- warn() calls too, so a missing rig or missing attribute shows up in
--- the output window instead of failing completely silently.
--- ============================================================
 function QTEBoat:BindSpeed()
 	task.spawn(function()
 		local boatsFolder = workspace:WaitForChild("Boats")
@@ -654,15 +639,6 @@ function QTEBoat:BuildPayload(result, diff)
 	}
 end
 
--- ============================================================
--- QTE SFX
--- Fire-and-forget Sound instances rather than persistent refs: each call
--- spins up its own Sound, plays it, and destroys it once finished. This
--- means overlapping hits don't cut each other off, and playback survives
--- even if the QTE ScreenGui closes/unmounts right after (e.g. SuddenFail
--- hides the UI immediately on Miss). pitchVariancePercent adds a small
--- random PlaybackSpeed offset so repeated hits don't sound identical.
--- ============================================================
 function QTEBoat:PlaySFX(soundId, pitchVariancePercent)
 	if not soundId or soundId == "" then
 		return
@@ -679,7 +655,7 @@ function QTEBoat:PlaySFX(soundId, pitchVariancePercent)
 	sound.Ended:Once(function()
 		sound:Destroy()
 	end)
-	-- Fallback cleanup in case Ended never fires (bad id, streaming failure).
+
 	task.delay(6, function()
 		if sound.Parent then
 			sound:Destroy()
@@ -866,11 +842,11 @@ function QTEBoat:RenderSpeedMeter(groupSize)
 
 		Value = React.createElement("TextLabel", {
 
-			Size = UDim2.new(1.4, 0, 0.2, 0),
+			Size = UDim2.new(1.4, 0, 0.15, 0),
 
 			Position = UDim2.new(0.5, 0, -0.12, 0),
 
-			Rotation = 30,
+			Rotation = 0,
 
 			AnchorPoint = Vector2.new(0.5, 0),
 
@@ -883,37 +859,19 @@ function QTEBoat:RenderSpeedMeter(groupSize)
 			TextScaled = true,
 
 			FontFace = Font.new(
-				"rbxasset://fonts/families/Fondamento.json",
+				"rbxasset://fonts/families/Roboto.json",
 				Enum.FontWeight.Bold,
 				Enum.FontStyle.Italic
 			),
 
-			TextColor3 = Color3.new(1, 1, 1),
+			TextColor3 = Color3.new(0.945098, 0.819608, 0.541176),
 
 			ZIndex = 31,
 		}, {
-			Gradient = React.createElement("UIGradient", {
-				Rotation = self.gradientRotationBinding,
-
-				Color = self.alphaBinding:map(function(a)
-					local slow = self.props.SpeedColorSlow or Color3.fromRGB(87, 199, 255)
-					local mid = self.props.SpeedColorMid or Color3.fromRGB(255, 221, 87)
-					local fast = self.props.SpeedColorFast or Color3.fromRGB(255, 76, 76)
-
-					local color
-					if a < 0.5 then
-						color = slow:Lerp(mid, a / 0.5)
-					else
-						color = mid:Lerp(fast, (a - 0.5) / 0.5)
-					end
-
-					local lightened = color:Lerp(Color3.new(1, 1, 1), 0.7)
-
-					return ColorSequence.new({
-						ColorSequenceKeypoint.new(0, color),
-						ColorSequenceKeypoint.new(1, lightened),
-					})
-				end),
+			Stroke = React.createElement("UIStroke", {
+				Thickness = 2,
+				Color = Color3.fromRGB(0, 0, 0),
+				Transparency = 0.3,
 			}),
 		}),
 
@@ -956,13 +914,25 @@ function QTEBoat:render()
 
 	local ringRadius = (circleSize / 2) - ringThick / 2 - 2
 
+	local vfxOffsetX = self.props.SpeedVFXOffsetX or SPEED_VFX_OFFSET_X
+	local vfxOffsetY = self.props.SpeedVFXOffsetY or SPEED_VFX_OFFSET_Y
+	local vfxScale = self.props.SpeedVFXScale or SPEED_VFX_SCALE
+
+	local basePos = self:GetBasePosition()
+	local vfxPos = UDim2.new(
+		basePos.X.Scale,
+		basePos.X.Offset + vfxOffsetX,
+		basePos.Y.Scale,
+		basePos.Y.Offset + vfxOffsetY
+	)
+
 	local perfectRatio = self.props.PerfectZoneRatio or 0.35
 	local greatAngle = self.state.zoneAngleSize
 	local perfectAngle = self.state.zoneAngleSize * perfectRatio
 	local pointerColor = self.props.PointerColor or Color3.fromRGB(255, 255, 255)
 
 	local greatColor = self.props.GreatColor or Color3.fromRGB(74, 94, 225)
-	local perfectColor = self.props.PerfectColor or Color3.fromRGB(255, 236, 170)
+	local perfectColor = self.props.PerfectColor or Color3.fromRGB(39, 184, 104)
 
 	local function Lighten(c, factor)
 		return c:Lerp(Color3.new(1, 1, 1), factor)
@@ -997,6 +967,29 @@ function QTEBoat:render()
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
 	}, {
+		SpeedVFX = React.createElement("Frame", {
+			Size = UDim2.fromOffset(circleSize, circleSize),
+			Position = vfxPos,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundTransparency = 1,
+			ZIndex = 0,
+		}, {
+			ResponsiveScale = React.createElement("UIScale", {
+				Scale = self.uiScaleBinding,
+			}),
+
+			Emitter = self.state.speedTier > 0 and React.createElement(Emitter2DField, {
+				Size = UDim2.fromScale(vfxScale, vfxScale),
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				ZIndex = 0,
+				Template = findQTESpeedVFXTemplate(),
+				Continuous = true,
+				Rate = self.state.speedTier == 2 and (self.props.SpeedVFXHighRate or 42)
+					or (self.props.SpeedVFXRate or 16),
+			}) or nil,
+		}),
+
 		Group = React.createElement("CanvasGroup", {
 			ref = self.groupRef,
 			Size = UDim2.fromOffset(groupSize, groupSize),
@@ -1004,6 +997,7 @@ function QTEBoat:render()
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			BackgroundTransparency = 1,
 			GroupTransparency = 1,
+			ZIndex = 1,
 		}, {
 			ResponsiveScale = React.createElement("UIScale", {
 				Scale = self.uiScaleBinding,

@@ -7,10 +7,16 @@ local PlayerDataService = require(servicesFolder:WaitForChild("PlayerDataService
 local PlaceRouterService = require(servicesFolder:WaitForChild("PlaceRouterService"))
 local MainMenuService = require(servicesFolder.MainMenuService)
 local SkinShopService = require(servicesFolder:WaitForChild("SkinShopService"))
+local MenuBoatDisplayService = require(servicesFolder:WaitForChild("MenuBoatDisplayService"))
+local DailyQuestService = require(servicesFolder:WaitForChild("DailyQuestService"))
+local DailyRewardService = require(servicesFolder:WaitForChild("DailyRewardService"))
+local SettingsService = require(servicesFolder:WaitForChild("SettingsService"))
 
 PlayerDataService:Init()
 PlaceRouterService:Init()
 SkinShopService:Init()
 MainMenuService:Init()
-
-print("[Server Main] Started")
+MenuBoatDisplayService:Init()
+DailyQuestService:Init()
+DailyRewardService:Init()
+SettingsService:Init()

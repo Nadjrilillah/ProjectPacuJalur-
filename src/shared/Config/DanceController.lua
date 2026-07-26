@@ -25,7 +25,14 @@ function DanceController.new(boatModel, config)
 end
 
 function DanceController:FindAnimator()
-	local humanoid = self.boatModel:FindFirstChildWhichIsA("Humanoid", true)
+	-- Utamakan Humanoid milik PlayerDummy supaya animasi dance tidak nyasar ke
+	-- rig di folder Pendayung (yang juga punya Humanoid).
+	local dummy = self.boatModel:FindFirstChild("PlayerDummy", true)
+	local humanoid = dummy and dummy:FindFirstChildWhichIsA("Humanoid", true)
+
+	if not humanoid then
+		humanoid = self.boatModel:FindFirstChildWhichIsA("Humanoid", true)
+	end
 
 	if humanoid then
 		self.animator = humanoid:FindFirstChildWhichIsA("Animator")
@@ -120,7 +127,7 @@ function DanceController:PlayFinishDance()
 	self.currentGameplayLevel = nil
 
 	local animationId = self:GetRandomFromList(self.config.FinishDances)
-	self:Play(animationId, false, 0.15)
+	self:Play(animationId, true, 0.15)
 end
 
 function DanceController:PlayFailDance()

@@ -7,10 +7,10 @@ setmetatable(BotBoat, {
 	__index = Boat,
 })
 
-function BotBoat.new(boatModel, config)
+function BotBoat.new(name, config)
 	config = config or {}
 
-	local self = Boat.new(boatModel, config)
+	local self = Boat.new(name, config)
 
 	setmetatable(self, BotBoat)
 
@@ -40,7 +40,10 @@ function BotBoat:Think(dt)
 end
 
 function BotBoat:Update(dt)
-	self:Think(dt)
+	if not self.isFinishing then
+		self:Think(dt)
+	end
+
 	Boat.Update(self, dt)
 end
 

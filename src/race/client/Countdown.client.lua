@@ -4,8 +4,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local React = require(ReplicatedStorage.Packages.react)
 local ReactRoblox = require(ReplicatedStorage.Packages.reactroblox)
 
-local Net = require(ReplicatedStorage.Shared.Net)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Countdown = require(ReplicatedStorage.Shared.UI.Countdown)
+
+local CountdownRemote = Remotes.GetEvent("BoatRace", "Countdown")
 
 local e = React.createElement
 local player = Players.LocalPlayer
@@ -29,9 +31,7 @@ local function render()
 	}))
 end
 
-local Client = {}
-
-function Client:Countdown(data)
+local function onCountdown(data)
 	if not data then
 		return
 	end
@@ -56,6 +56,6 @@ function Client:Countdown(data)
 	end
 end
 
-Net.channel("BoatRace"):GetClient(Client)
+CountdownRemote.OnClientEvent:Connect(onCountdown)
 
 render()

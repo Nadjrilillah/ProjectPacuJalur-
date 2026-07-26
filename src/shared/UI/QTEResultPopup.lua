@@ -93,7 +93,6 @@ function QTEResultPopup:render()
 
 	local style = RESULT_STYLE[result] or RESULT_STYLE.Great
 
-
 	local content
 	if isValidImage(style.Image) then
 		content = React.createElement("ImageLabel", {

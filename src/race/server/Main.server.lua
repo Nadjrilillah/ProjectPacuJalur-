@@ -5,5 +5,3 @@ local RaceService = require(servicesFolder:WaitForChild("Module"):WaitForChild("
 
 PlayerDataService:Init()
 RaceService:Init()
-
-print("[Race Main] Started")

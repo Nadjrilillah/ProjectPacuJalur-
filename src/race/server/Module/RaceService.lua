@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
 
 local BoatAvatarService = require(script.Parent.BoatAvatarService)
 local PlayerDataService = require(game.ServerScriptService.Server.Module.PlayerDataService)
@@ -9,22 +10,45 @@ local Classes = Shared:WaitForChild("Classes")
 local Config = Shared:WaitForChild("Config")
 
 local AnimationPlayer = require(Classes:WaitForChild("AnimationPlayer"))
-local Net = require(Shared:WaitForChild("Net"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
 local DanceController = require(Config:WaitForChild("DanceController"))
 local RaceManager = require(Config:WaitForChild("RaceManager"))
 local SkinConfig = require(Config:WaitForChild("SkinConfig"))
+local PlaceConfig = require(Config:WaitForChild("PlaceConfig"))
+local RaceRewardConfig = require(Config:WaitForChild("RaceRewardConfig"))
 
 local raceFolder = workspace:WaitForChild("Race")
+
+local GROUP = "BoatRace"
+local PlayIntroCutsceneRemote = Remotes.GetEvent(GROUP, "PlayIntroCutscene")
+local CountdownRemote = Remotes.GetEvent(GROUP, "Countdown")
+local RaceStartedRemote = Remotes.GetEvent(GROUP, "RaceStarted")
+local RaceProgressUpdatedRemote = Remotes.GetEvent(GROUP, "RaceProgressUpdated")
+local RaceProgressHiddenRemote = Remotes.GetEvent(GROUP, "RaceProgressHidden")
+local BoatFinishedRemote = Remotes.GetEvent(GROUP, "BoatFinished")
+local RaceFinishedRemote = Remotes.GetEvent(GROUP, "RaceFinished")
+local QTEResultPopupRemote = Remotes.GetEvent(GROUP, "QTEResultPopup")
+local QTERemote = Remotes.GetEvent(GROUP, "QTE")
+local ClientCutsceneFinishedRemote = Remotes.GetEvent(GROUP, "ClientCutsceneFinished")
+local ClientLoadingReadyRemote = Remotes.GetEvent(GROUP, "ClientLoadingReady")
+local ReturnToMenuRemote = Remotes.GetEvent(GROUP, "ReturnToMenu")
+local FindMatchRequestRemote = Remotes.GetEvent(GROUP, "FindMatchRequest")
+local RestartRaceRemote = Remotes.GetEvent(GROUP, "RestartRace")
+
+local BoatKinematicsRemote = Remotes.GetEvent(GROUP, "BoatKinematics")
+local BoatInputRemote = Remotes.GetEvent(GROUP, "BoatInput")
 
 local RaceService = {}
 
 RaceService.race = nil
-RaceService.networker = nil
 
 RaceService.playerDance = nil
 RaceService.botDances = {}
 
 RaceService.playerCurrentHits = 0
+RaceService.playerPerfectCount = 0
+RaceService.playerGreatCount = 0
+RaceService.playerMissCount = 0
 RaceService.hasStartedCountdown = false
 RaceService.hasPlayedIntro = false
 
@@ -36,8 +60,12 @@ RaceService.loadingReadyMaxWait = 40
 RaceService.progressUpdateInterval = 0.1
 RaceService.isProgressLoopRunning = false
 
+RaceService.boatKinematicsInterval = 0.1
+RaceService.isBoatKinematicsLoopRunning = false
+
 RaceService.activePlayer = nil
 RaceService.racerMeta = {}
+RaceService.hasRequestedTeleportAway = false
 
 function RaceService:HookHidePlayerCharacters()
 	local function processCharacter(character)
@@ -89,6 +117,9 @@ function RaceService:Init()
 	self.race = RaceManager.new()
 
 	self.playerCurrentHits = 0
+	self.playerPerfectCount = 0
+	self.playerGreatCount = 0
+	self.playerMissCount = 0
 	self.hasStartedCountdown = false
 	self.hasPlayedIntro = false
 	self.isProgressLoopRunning = false
@@ -96,11 +127,33 @@ function RaceService:Init()
 	self.botDances = {}
 	self.loadingReadyPlayers = {}
 
-	self.networker = Net.channel("BoatRace"):GetServer(self, {
-		"QTE",
-		"ClientCutsceneFinished",
-		"ClientLoadingReady",
-	})
+	QTERemote.OnServerEvent:Connect(function(player, data)
+		self:QTE(player, data)
+	end)
+
+	ClientCutsceneFinishedRemote.OnServerEvent:Connect(function(player, data)
+		self:ClientCutsceneFinished(player, data)
+	end)
+
+	ClientLoadingReadyRemote.OnServerEvent:Connect(function(player, data)
+		self:ClientLoadingReady(player, data)
+	end)
+
+	BoatInputRemote.OnServerEvent:Connect(function(player, data)
+		self:BoatInput(player, data)
+	end)
+
+	ReturnToMenuRemote.OnServerEvent:Connect(function(player)
+		self:ReturnToMenu(player)
+	end)
+
+	FindMatchRequestRemote.OnServerEvent:Connect(function(player)
+		self:FindNewMatch(player)
+	end)
+
+	RestartRaceRemote.OnServerEvent:Connect(function(player)
+		self:RestartRace(player)
+	end)
 
 	Players.PlayerRemoving:Connect(function(player)
 		self.loadingReadyPlayers[player] = nil
@@ -123,21 +176,23 @@ function RaceService:BootstrapRace()
 			task.wait(0.25)
 		end
 
+		for _, player in ipairs(Players:GetPlayers()) do
+			if not PlayerDataService:IsDataLoaded(player) then
+				PlayerDataService:WaitForData(player)
+			end
+		end
+
 		self:SetupRace()
 		self:PositionExistingCharactersAtBoat()
 
 		self:WaitForLoadingScreensClosed()
-
-		if not self.networker then
-			return
-		end
 
 		if self.hasPlayedIntro then
 			return
 		end
 
 		self.hasPlayedIntro = true
-		self.networker:fireAll("PlayIntroCutscene", {})
+		PlayIntroCutsceneRemote:FireAllClients({})
 
 		task.delay(self.introCutsceneTimeout, function()
 			self:StartCountdownOnce()
@@ -165,12 +220,6 @@ function RaceService:WaitForLoadingScreensClosed()
 		end
 
 		if allReady then
-			print(
-				string.format(
-					"[RaceService] Semua loading screen sudah konfirmasi selesai (%.1fs), lanjut cutscene",
-					os.clock() - startTime
-				)
-			)
 			return
 		end
 
@@ -187,7 +236,6 @@ end
 
 function RaceService:ClientLoadingReady(player, data)
 	if player then
-		print(("[RaceService] ClientLoadingReady diterima dari %s"):format(player.Name))
 		self.loadingReadyPlayers[player] = true
 	end
 end
@@ -262,12 +310,7 @@ function RaceService:SetupRace()
 	self.playerDance = DanceController.new(playerBoat, AnimationPlayer.Default)
 	self.playerDance:PlayGameplayDance(1, true)
 
-	local pivot = playerBoat:GetPivot()
-	local raceDirection = pivot.LookVector.Unit
-	local raceRotation = pivot.Rotation
-
 	race:SetFinishLine(finishLine, {
-
 		MaxRaceTime = nil,
 	})
 
@@ -276,21 +319,6 @@ function RaceService:SetupRace()
 		MinSpeed = 0,
 		MaxSpeed = 90,
 		BonusDecay = 5,
-
-		MoveDirection = raceDirection,
-		BaseRotation = raceRotation,
-
-		SwayEnabled = true,
-		RollAmount = 0.35,
-		PitchAmount = 0.15,
-		VerticalBobAmount = 0.006,
-
-		RollSpeed = 2.2,
-		PitchSpeed = 3.2,
-		VerticalBobSpeed = 3,
-
-		SpeedlineStartSpeed = 70,
-		SpeedlineStopSpeed = 55,
 	})
 
 	self.racerMeta.Player = {
@@ -300,20 +328,20 @@ function RaceService:SetupRace()
 		CharacterSkinId = loadout.CharacterSkinId,
 		BoatIcon = SkinConfig.GetBoatSkin(loadout.BoatSkinId).Icon,
 		CharacterIcon = SkinConfig.GetCharacterSkin(loadout.CharacterSkinId).Icon,
+		ModelName = playerBoat.Name,
 	}
 
 	for index, botConfig in ipairs(SkinConfig.RaceBots) do
-		local botModel = BoatAvatarService:SpawnBotBoat(botConfig)
+		local resolvedBoatSkinId = botConfig.BoatSkinId or SkinConfig.RollBoatSkinId()
+		local resolvedCharacterSkinId = botConfig.CharacterSkinId or SkinConfig.RollCharacterSkinId()
 
-		local raceBotConfig = table.clone(botConfig)
-		raceBotConfig.MoveDirection = raceDirection
-		raceBotConfig.BaseRotation = raceRotation
-		raceBotConfig.SwayEnabled = true
-		raceBotConfig.RollAmount = 0.25
-		raceBotConfig.PitchAmount = 0.12
-		raceBotConfig.VerticalBobAmount = 0.005
+		local resolvedConfig = table.clone(botConfig)
+		resolvedConfig.BoatSkinId = resolvedBoatSkinId
+		resolvedConfig.CharacterSkinId = resolvedCharacterSkinId
 
-		race:AddBot(botModel, raceBotConfig)
+		local botModel = BoatAvatarService:SpawnBotBoat(resolvedConfig)
+
+		race:AddBot(botModel, resolvedConfig)
 
 		local racerId = "Bot_" .. index
 
@@ -323,10 +351,11 @@ function RaceService:SetupRace()
 		self.racerMeta[racerId] = {
 			DisplayName = botConfig.DisplayName or botConfig.Name,
 			UserId = botConfig.UserId,
-			BoatSkinId = botConfig.BoatSkinId,
-			CharacterSkinId = botConfig.CharacterSkinId,
-			BoatIcon = SkinConfig.GetBoatSkin(botConfig.BoatSkinId).Icon,
-			CharacterIcon = SkinConfig.GetCharacterSkin(botConfig.CharacterSkinId).Icon,
+			BoatSkinId = resolvedBoatSkinId,
+			CharacterSkinId = resolvedCharacterSkinId,
+			BoatIcon = SkinConfig.GetBoatSkin(resolvedBoatSkinId).Icon,
+			CharacterIcon = SkinConfig.GetCharacterSkin(resolvedCharacterSkinId).Icon,
+			ModelName = botModel.Name,
 		}
 	end
 end
@@ -340,16 +369,15 @@ function RaceService:BuildProgressPayload()
 		return nil
 	end
 
-	local finishProgress = self.race.finishProgress or 0
 	local boats = {}
 
 	for _, racer in ipairs(self.race:GetAllRacers()) do
-		local rawProgress = self.race:GetProgress(racer.boat)
+		local rawProgress = self.race:GetProgress(racer)
 		local normalizedProgress = 0
 		local meta = self.racerMeta[racer.id] or {}
 
-		if finishProgress > 0 then
-			normalizedProgress = math.clamp(rawProgress / finishProgress, 0, 1)
+		if racer.finishProgress and racer.finishProgress > 0 then
+			normalizedProgress = math.clamp(rawProgress / racer.finishProgress, 0, 1)
 		end
 
 		table.insert(boats, {
@@ -418,8 +446,8 @@ function RaceService:StartProgressLoop()
 
 			local payload = self:BuildProgressPayload()
 
-			if payload and self.networker then
-				self.networker:fireAll("RaceProgressUpdated", payload)
+			if payload then
+				RaceProgressUpdatedRemote:FireAllClients(payload)
 			end
 
 			task.wait(self.progressUpdateInterval)
@@ -431,10 +459,81 @@ end
 
 function RaceService:StopProgressLoop()
 	self.isProgressLoopRunning = false
+	RaceProgressHiddenRemote:FireAllClients({})
+end
 
-	if self.networker then
-		self.networker:fireAll("RaceProgressHidden", {})
+function RaceService:BuildBoatKinematicsPayload()
+	if not self.race then
+		return nil
 	end
+
+	local states = {}
+
+	for _, racer in ipairs(self.race:GetAllRacers()) do
+		local meta = self.racerMeta[racer.id]
+		local modelName = meta and meta.ModelName
+
+		if modelName then
+			states[modelName] = {
+				P = self.race:GetProgress(racer),
+				S = racer.boat:GetSpeed(),
+			}
+		end
+	end
+
+	return states
+end
+
+function RaceService:StartBoatKinematicsLoop()
+	if self.isBoatKinematicsLoopRunning then
+		return
+	end
+
+	self.isBoatKinematicsLoopRunning = true
+
+	task.spawn(function()
+		while self.isBoatKinematicsLoopRunning do
+			if not self.race then
+				break
+			end
+
+			if not self.race.isRunning then
+				break
+			end
+
+			local payload = self:BuildBoatKinematicsPayload()
+
+			if payload then
+				BoatKinematicsRemote:FireAllClients(payload)
+				BoatAvatarService:UpdateRowerSpeeds(payload)
+			end
+
+			task.wait(self.boatKinematicsInterval)
+		end
+
+		self.isBoatKinematicsLoopRunning = false
+	end)
+end
+
+function RaceService:StopBoatKinematicsLoop()
+	self.isBoatKinematicsLoopRunning = false
+end
+
+function RaceService:BoatInput(player, data)
+	if not self.race or not self.race.playerBoat then
+		return
+	end
+
+	if player ~= self:GetRacePlayer() then
+		return
+	end
+
+	if type(data) ~= "table" then
+		return
+	end
+
+	local isBoosting = data.IsBoosting == true
+	self.race.playerBoat:SetBoostInput(isBoosting and 1 or 0)
 end
 
 function RaceService:ClientCutsceneFinished(player, data)
@@ -478,6 +577,107 @@ function RaceService:PlayBotFinishDance(racerId)
 	danceController:PlayFinishDance()
 end
 
+function RaceService:ReturnToMenu(player)
+	if not player or not player.Parent then
+		return
+	end
+
+	if self.hasRequestedTeleportAway then
+		return
+	end
+
+	self.hasRequestedTeleportAway = true
+
+	local placeId = PlaceConfig.MainMenuPlaceId
+
+	if typeof(placeId) ~= "number" or placeId <= 0 then
+		warn("[RaceService] PlaceConfig.MainMenuPlaceId belum diisi, tidak bisa teleport balik ke menu")
+		self.hasRequestedTeleportAway = false
+		return
+	end
+
+	local teleportOptions = Instance.new("TeleportOptions")
+	teleportOptions:SetTeleportData({
+		From = "Race",
+		Mode = "Menu",
+		UserId = player.UserId,
+	})
+
+	local success, result = pcall(function()
+		return TeleportService:TeleportAsync(placeId, { player }, teleportOptions)
+	end)
+
+	if not success then
+		warn("[RaceService] Teleport ke menu gagal:", result)
+		self.hasRequestedTeleportAway = false
+	end
+end
+
+function RaceService:FindNewMatch(player)
+	if not player or not player.Parent then
+		return
+	end
+
+	if self.hasRequestedTeleportAway then
+		return
+	end
+
+	self.hasRequestedTeleportAway = true
+
+	local racePlace = PlaceConfig:GetRandomRacePlace()
+
+	if not racePlace then
+		warn("[RaceService] Tidak ada race place valid, tidak bisa cari match baru")
+		self.hasRequestedTeleportAway = false
+		return
+	end
+
+	local teleportOptions = Instance.new("TeleportOptions")
+	teleportOptions:SetTeleportData({
+		From = "Race",
+		Mode = "Race",
+		MapName = racePlace.Name,
+		UserId = player.UserId,
+	})
+
+	local success, result = pcall(function()
+		return TeleportService:TeleportAsync(racePlace.PlaceId, { player }, teleportOptions)
+	end)
+
+	if not success then
+		warn("[RaceService] Teleport ke race baru gagal:", result)
+		self.hasRequestedTeleportAway = false
+	end
+end
+
+function RaceService:RestartRace(player)
+	if not player or not player.Parent then
+		return
+	end
+
+	if self.hasRequestedTeleportAway then
+		return
+	end
+
+	self.hasRequestedTeleportAway = true
+
+	local teleportOptions = Instance.new("TeleportOptions")
+	teleportOptions:SetTeleportData({
+		From = "Race",
+		Mode = "Restart",
+		UserId = player.UserId,
+	})
+
+	local success, result = pcall(function()
+		return TeleportService:TeleportAsync(game.PlaceId, { player }, teleportOptions)
+	end)
+
+	if not success then
+		warn("[RaceService] Teleport restart map gagal:", result)
+		self.hasRequestedTeleportAway = false
+	end
+end
+
 function RaceService:BindRaceEvents()
 	if not self.race then
 		return
@@ -486,35 +686,104 @@ function RaceService:BindRaceEvents()
 	self.race.onBoatFinished = function(result)
 		print("[RaceService] Finished:", result.rank, result.name, result.time)
 
-		if result.id == "Player" and self.playerDance then
+		BoatFinishedRemote:FireAllClients(result)
+	end
+
+	self.race.onBoatStopped = function(racerId)
+		if racerId == "Player" and self.playerDance then
 			self.playerDance:PlayFinishDance()
 		else
-			self:PlayBotFinishDance(result.id)
-		end
-
-		if self.networker then
-			self.networker:fireAll("BoatFinished", result)
+			self:PlayBotFinishDance(racerId)
 		end
 	end
 
 	self.race.onRaceFinished = function(payload)
 		print("[RaceService] Race Ended:", payload.reason)
 
-		if self.playerDance then
-			self.playerDance:PlayFinishDance()
+		local enrichedResults = {}
+		local playerRank = nil
+
+		for _, result in ipairs(payload.results) do
+			local meta = self.racerMeta[result.id] or {}
+
+			if result.id == "Player" then
+				playerRank = result.rank
+			end
+
+			table.insert(enrichedResults, {
+				Id = result.id,
+				Type = result.type,
+				Rank = result.rank,
+				Time = result.time,
+				Progress = result.progress,
+				DidFinish = result.didFinish ~= false,
+				IsPlayer = result.id == "Player",
+				DisplayName = meta.DisplayName or result.name,
+				UserId = meta.UserId,
+				BoatSkinId = meta.BoatSkinId,
+				CharacterSkinId = meta.CharacterSkinId,
+				BoatIcon = meta.BoatIcon,
+				CharacterIcon = meta.CharacterIcon,
+			})
 		end
 
-		for racerId, danceController in pairs(self.botDances) do
-			if not self.race.finishedMap[racerId] then
-				danceController:PlayFinishDance()
+		local perfectCount = self.playerPerfectCount
+		local greatCount = self.playerGreatCount
+		local missCount = self.playerMissCount
+
+		local perfectScore = perfectCount * RaceRewardConfig.QTEPoints.Perfect
+		local greatScore = greatCount * RaceRewardConfig.QTEPoints.Great
+		local missScore = missCount * RaceRewardConfig.QTEPoints.Miss
+		local totalScore = perfectScore + greatScore + missScore
+
+		local totalAttempts = perfectCount + greatCount + missCount
+		local accuracy = totalAttempts > 0 and ((perfectCount + greatCount) / totalAttempts) or 0
+		local grade = RaceRewardConfig.GetGrade(accuracy)
+
+		local reward = RaceRewardConfig.GetRankReward(playerRank or 99)
+		local player = self:GetRacePlayer()
+
+		if player then
+			PlayerDataService:AddCoins(player, reward.Coins)
+			PlayerDataService:AddXP(player, reward.EXP)
+
+			PlayerDataService:IncrementQuestProgress(player, "PlayRace", 1)
+
+			if playerRank == 1 then
+				PlayerDataService:IncrementQuestProgress(player, "WinRace", 1)
 			end
 		end
 
-		if self.networker then
-			self.networker:fireAll("RaceFinished", payload)
+		RaceFinishedRemote:FireAllClients({
+			reason = payload.reason,
+			results = enrichedResults,
+
+			performance = {
+				Perfect = perfectCount,
+				Great = greatCount,
+				Miss = missCount,
+				PerfectScore = perfectScore,
+				GreatScore = greatScore,
+				MissScore = missScore,
+				TotalScore = totalScore,
+				Grade = grade,
+			},
+
+			rewards = {
+				EXP = reward.EXP,
+				Coins = reward.Coins,
+				Rank = playerRank,
+			},
+		})
+
+		local finalKinematics = self:BuildBoatKinematicsPayload()
+
+		if finalKinematics then
+			BoatKinematicsRemote:FireAllClients(finalKinematics)
 		end
 
 		self:StopProgressLoop()
+		self:StopBoatKinematicsLoop()
 	end
 end
 
@@ -541,16 +810,16 @@ function RaceService:QTE(player, data)
 		self.playerCurrentHits = data.currentHits or (self.playerCurrentHits + 1)
 
 		if result == "Perfect" then
+			self.playerPerfectCount += 1
 			self.race:PlayerHit(35)
 		else
+			self.playerGreatCount += 1
 			self.race:PlayerHit(20)
 		end
 
-		if self.networker then
-			self.networker:fire(player, "QTEResultPopup", {
-				Result = result,
-			})
-		end
+		QTEResultPopupRemote:FireClient(player, {
+			Result = result,
+		})
 
 		if self.playerDance then
 			local danceLevel = self:GetDanceLevel(self.playerCurrentHits, data.requiredHits or 9)
@@ -561,11 +830,11 @@ function RaceService:QTE(player, data)
 	end
 
 	if data.Action == "Miss" then
-		if self.networker then
-			self.networker:fire(player, "QTEResultPopup", {
-				Result = "Miss",
-			})
-		end
+		self.playerMissCount += 1
+
+		QTEResultPopupRemote:FireClient(player, {
+			Result = "Miss",
+		})
 
 		self.race:PlayerMiss()
 
@@ -598,26 +867,28 @@ function RaceService:StartCountdown()
 	end
 
 	self.race:Countdown(3, function(value)
-		if self.networker then
-			self.networker:fireAll("Countdown", {
-				Value = value,
-			})
-		end
+		CountdownRemote:FireAllClients({
+			Value = value,
+		})
 	end, function()
 		self.playerCurrentHits = 0
+		self.playerPerfectCount = 0
+		self.playerGreatCount = 0
+		self.playerMissCount = 0
 
 		if self.race then
 			self.race:StartRace()
 			self:StartProgressLoop()
+			self:StartBoatKinematicsLoop()
 		end
 
-		if self.networker then
-			self.networker:fireAll("RaceStarted", {})
+		RaceStartedRemote:FireAllClients({
+			PlayerMaxSpeed = self.race.playerBoat and self.race.playerBoat.maxSpeed or nil,
+		})
 
-			local payload = self:BuildProgressPayload()
-			if payload then
-				self.networker:fireAll("RaceProgressUpdated", payload)
-			end
+		local payload = self:BuildProgressPayload()
+		if payload then
+			RaceProgressUpdatedRemote:FireAllClients(payload)
 		end
 
 		if self.playerDance then
@@ -648,7 +919,11 @@ function RaceService:Destroy()
 	self.hasStartedCountdown = false
 	self.hasPlayedIntro = false
 	self.isProgressLoopRunning = false
+	self.isBoatKinematicsLoopRunning = false
 	self.playerCurrentHits = 0
+	self.playerPerfectCount = 0
+	self.playerGreatCount = 0
+	self.playerMissCount = 0
 	self.racerMeta = {}
 end
 

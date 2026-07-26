@@ -8,16 +8,6 @@ local QTEBoat = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("C
 
 local e = React.createElement
 
--- ============================================================
--- QTEBoat reads its SpeedMeter fill from workspace.Boats.PlayerBoat's
--- Speed/MaxSpeed attributes (see BindSpeed() in QTEBoat.lua). That rig
--- only exists during real gameplay, not in this isolated story, so
--- without a stand-in the meter has nothing to read and stays empty
--- forever. CreateMockPlayerBoat() creates a throwaway Instance in the
--- exact spot QTEBoat expects it, and StartMockSpeedLoop() drives its
--- Speed attribute up and down on a sine wave so the meter (and its
--- speed-based color) keep animating the whole time you're previewing.
--- ============================================================
 local function CreateMockPlayerBoat()
 	local boatsFolder = workspace:FindFirstChild("Boats")
 	if not boatsFolder then
@@ -28,10 +18,7 @@ local function CreateMockPlayerBoat()
 
 	local playerBoat = boatsFolder:FindFirstChild("PlayerBoat")
 	if not playerBoat then
-		-- Configuration is a good pick here: it's a plain, non-visual
-		-- Instance that exists purely to hold attributes, so we don't
-		-- need to worry about Anchored/CanCollide/Transparency like we
-		-- would with a Part.
+
 		playerBoat = Instance.new("Configuration")
 		playerBoat.Name = "PlayerBoat"
 		playerBoat.Parent = boatsFolder

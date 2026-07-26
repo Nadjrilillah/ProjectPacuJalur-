@@ -1,41 +1,26 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 
 local PlaceRouterService = require(game.ServerScriptService.Server.Services.Module.PlaceRouterService)
-local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
+local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
+local MenuBoatDisplayService = require(script.Parent:WaitForChild("MenuBoatDisplayService"))
+
+local GROUP = "MainMenu"
+
+local StartMatchRequestRemote = Remotes.GetEvent(GROUP, "StartMatchRequest")
+local OpenStoreRequestRemote = Remotes.GetEvent(GROUP, "OpenStoreRequest")
+local RequestApplyMenuAvatarRemote = Remotes.GetEvent(GROUP, "RequestApplyMenuAvatar")
+
+local TeleportStartedRemote = Remotes.GetEvent(GROUP, "TeleportStarted")
+local TeleportFailedRemote = Remotes.GetEvent(GROUP, "TeleportFailed")
+local OpenStoreRemote = Remotes.GetEvent(GROUP, "OpenStore")
 
 local MainMenuService = {}
 
-MainMenuService.networker = nil
 MainMenuService._initialized = false
 MainMenuService._activeDummyAnimationTrack = nil
 
-local MENU_FOLDER_NAME = "PlayerMenu"
-local MENU_DUMMY_NAME = "PlayerDummy"
 local MENU_DUMMY_ANIMATION_ID = "rbxassetid://110021104195913"
-
-local function getMenuDummy()
-	return Workspace:WaitForChild(MENU_FOLDER_NAME):WaitForChild(MENU_DUMMY_NAME)
-end
-
-local function setupDummyParts(dummy)
-	for _, descendant in ipairs(dummy:GetDescendants()) do
-		if descendant:IsA("BasePart") then
-			descendant.CanCollide = false
-			descendant.CanTouch = false
-			descendant.CanQuery = false
-		elseif descendant:IsA("Script") or descendant:IsA("LocalScript") then
-			descendant:Destroy()
-		end
-	end
-
-	local humanoidRootPart = dummy:FindFirstChild("HumanoidRootPart")
-
-	if humanoidRootPart then
-		humanoidRootPart.Anchored = true
-	end
-end
 
 local function getAnimator(humanoid)
 	local animator = humanoid:FindFirstChildOfClass("Animator")
@@ -77,26 +62,25 @@ function MainMenuService:PlayDummyMenuAnimation(dummy)
 	self._activeDummyAnimationTrack = animationTrack
 end
 
-function MainMenuService:ApplyPlayerAvatarToDummy(player)
-	local dummy = getMenuDummy()
-	local humanoid = dummy:WaitForChild("Humanoid")
+-- Avatar/skin karakter menu dummy dimiliki sepenuhnya oleh MenuBoatDisplayService
+-- (satu-satunya sumber kebenaran, sudah pakai cache + live Character
+-- description). Di sini cuma memutar animasi idle-nya setelah avatar ter-apply
+-- -- JANGAN fetch/apply description sendiri di sini, itu yang dulu menimpa
+-- hasil yang sudah benar dari MenuBoatDisplayService.
+function MainMenuService:StartMenuIdleAnimation(player)
+	local dummy = MenuBoatDisplayService:GetMenuDummy()
 
-	setupDummyParts(dummy)
+	if not dummy then
+		return
+	end
 
-	local description = Players:GetHumanoidDescriptionFromUserId(player.UserId)
-	humanoid:ApplyDescription(description)
-
-	dummy:SetAttribute("AvatarAppliedUserId", player.UserId)
-	dummy:SetAttribute("AvatarAppliedName", player.Name)
-
-	task.defer(function()
-		task.wait(0.15)
-		self:PlayDummyMenuAnimation(dummy)
-	end)
+	task.wait(0.15)
+	self:PlayDummyMenuAnimation(dummy)
 end
 
 function MainMenuService:RequestApplyMenuAvatar(player)
-	self:ApplyPlayerAvatarToDummy(player)
+	MenuBoatDisplayService:ApplyForPlayer(player, false)
+	self:StartMenuIdleAnimation(player)
 end
 
 function MainMenuService:StartMatch(player)
@@ -109,24 +93,15 @@ function MainMenuService:StartMatch(player)
 
 	if not success then
 		warn("[MainMenuService] Teleport gagal:", message)
-		if self.networker then
-			self.networker:fire(player, "TeleportFailed", message)
-		end
-
+		TeleportFailedRemote:FireClient(player, message)
 		return
 	end
 
-	if self.networker then
-		self.networker:fire(player, "TeleportStarted", "Masuk ke race...")
-	end
+	TeleportStartedRemote:FireClient(player, "Masuk ke race...")
 end
 
 function MainMenuService:OpenStore(player)
-	self.networker:fire(player, "OpenStore", "Store dibuka.")
-end
-
-function MainMenuService:OpenCustomize(player)
-	self.networker:fire(player, "OpenCustomize", "Customize dibuka.")
+	OpenStoreRemote:FireClient(player, "Store dibuka.")
 end
 
 function MainMenuService:Init()
@@ -137,22 +112,27 @@ function MainMenuService:Init()
 
 	self._initialized = true
 
-	self.networker = Net.channel("MainMenu"):GetServer(self, {
-		"StartMatch",
-		"OpenStore",
-		"OpenCustomize",
-		"RequestApplyMenuAvatar",
-	})
+	StartMatchRequestRemote.OnServerEvent:Connect(function(player)
+		self:StartMatch(player)
+	end)
+
+	OpenStoreRequestRemote.OnServerEvent:Connect(function(player)
+		self:OpenStore(player)
+	end)
+
+	RequestApplyMenuAvatarRemote.OnServerEvent:Connect(function(player)
+		self:RequestApplyMenuAvatar(player)
+	end)
 
 	Players.PlayerAdded:Connect(function(player)
 		task.defer(function()
-			self:ApplyPlayerAvatarToDummy(player)
+			self:StartMenuIdleAnimation(player)
 		end)
 	end)
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		task.defer(function()
-			self:ApplyPlayerAvatarToDummy(player)
+			self:StartMenuIdleAnimation(player)
 		end)
 	end
 end

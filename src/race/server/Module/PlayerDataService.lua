@@ -3,6 +3,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ProfileService = require(game.ServerScriptService.ServerPackages.profileservice)
 local SkinConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("SkinConfig"))
+local DailyQuestConfig =
+	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("DailyQuestConfig"))
+local DailyRewardConfig =
+	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("DailyRewardConfig"))
 
 local PROFILE_TEMPLATE = {
 	Coins = 0,
@@ -27,6 +31,18 @@ local PROFILE_TEMPLATE = {
 	Settings = {
 		MusicVolume = 1,
 		SfxVolume = 1,
+	},
+
+	DailyQuest = {
+		Date = "",
+		QuestIds = {},
+		Progress = {},
+		Claimed = {},
+	},
+
+	DailyReward = {
+		LastClaimDate = "",
+		Streak = 0,
 	},
 }
 
@@ -68,7 +84,6 @@ local function normalizeData(data)
 	boat.Owned = type(boat.Owned) == "table" and boat.Owned or {}
 	dancer.Owned = type(dancer.Owned) == "table" and dancer.Owned or {}
 
-	-- Migration dari schema lama.
 	if type(data.OwnedBoatSkins) == "table" then
 		for skinId, owned in pairs(data.OwnedBoatSkins) do
 			if owned == true then
@@ -91,11 +106,11 @@ local function normalizeData(data)
 	boat.Equipped = data.EquippedBoatSkin or boat.Equipped or SkinConfig.DefaultBoatSkinId
 	dancer.Equipped = data.EquippedCharacterSkin or dancer.Equipped or SkinConfig.DefaultCharacterSkinId
 
-	if not boat.Owned[boat.Equipped] or not SkinConfig.GetBoatSkin(boat.Equipped) then
+	if not boat.Owned[boat.Equipped] or not SkinConfig.BoatSkins[boat.Equipped] then
 		boat.Equipped = SkinConfig.DefaultBoatSkinId
 	end
 
-	if not dancer.Owned[dancer.Equipped] or not SkinConfig.GetCharacterSkin(dancer.Equipped) then
+	if not dancer.Owned[dancer.Equipped] or not SkinConfig.CharacterSkins[dancer.Equipped] then
 		dancer.Equipped = SkinConfig.DefaultCharacterSkinId
 	end
 
@@ -103,6 +118,18 @@ local function normalizeData(data)
 	data.OwnedCharacterSkins = dancer.Owned
 	data.EquippedBoatSkin = boat.Equipped
 	data.EquippedCharacterSkin = dancer.Equipped
+
+	local dailyQuest = tableEnsure(data, "DailyQuest")
+	dailyQuest.Date = type(dailyQuest.Date) == "string" and dailyQuest.Date or ""
+	dailyQuest.QuestIds = type(dailyQuest.QuestIds) == "table" and dailyQuest.QuestIds or {}
+	dailyQuest.Progress = type(dailyQuest.Progress) == "table" and dailyQuest.Progress or {}
+	dailyQuest.Claimed = type(dailyQuest.Claimed) == "table" and dailyQuest.Claimed or {}
+	data.DailyQuest = dailyQuest
+
+	local dailyReward = tableEnsure(data, "DailyReward")
+	dailyReward.LastClaimDate = type(dailyReward.LastClaimDate) == "string" and dailyReward.LastClaimDate or ""
+	dailyReward.Streak = tonumber(dailyReward.Streak) or 0
+	data.DailyReward = dailyReward
 
 	return data
 end
@@ -168,7 +195,6 @@ function PlayerDataService:LoadProfile(player)
 	self.Profiles[player] = profile
 	player:SetAttribute("DataLoaded", true)
 
-	print("[PlayerDataService] Data loaded:", player.Name)
 	return profile
 end
 
@@ -230,6 +256,20 @@ function PlayerDataService:AddCoins(player, amount)
 	end
 
 	data.Coins += amount
+	self:IncrementQuestProgress(player, "EarnCoins", amount)
+	return true
+end
+
+function PlayerDataService:AddXP(player, amount)
+	local data = self:GetData(player)
+	amount = tonumber(amount) or 0
+
+	if not data or amount <= 0 then
+		return false
+	end
+
+	data.XP += amount
+	self:IncrementQuestProgress(player, "EarnXP", amount)
 	return true
 end
 
@@ -237,8 +277,12 @@ function PlayerDataService:SpendCoins(player, amount)
 	local data = self:GetData(player)
 	amount = tonumber(amount) or 0
 
-	if not data or amount <= 0 then
+	if not data then
 		return false
+	end
+
+	if amount <= 0 then
+		return true
 	end
 
 	if data.Coins < amount then
@@ -269,6 +313,7 @@ function PlayerDataService:BuyBoatSkin(player, skinId)
 
 	data.Skins.Boat.Owned[skinId] = true
 	data.OwnedBoatSkins = data.Skins.Boat.Owned
+	self:IncrementQuestProgress(player, "BuySkin", 1)
 	return true, "Skin boat berhasil dibeli."
 end
 
@@ -283,8 +328,15 @@ function PlayerDataService:EquipBoatSkin(player, skinId)
 		return false, "Skin boat belum dimiliki."
 	end
 
+	local changed = data.Skins.Boat.Equipped ~= skinId
+
 	data.Skins.Boat.Equipped = skinId
 	data.EquippedBoatSkin = skinId
+
+	if changed then
+		self:IncrementQuestProgress(player, "EquipSkin", 1)
+	end
+
 	return true, "Skin boat digunakan."
 end
 
@@ -308,6 +360,7 @@ function PlayerDataService:BuyCharacterSkin(player, skinId)
 
 	data.Skins.Dancer.Owned[skinId] = true
 	data.OwnedCharacterSkins = data.Skins.Dancer.Owned
+	self:IncrementQuestProgress(player, "BuySkin", 1)
 	return true, "Skin karakter berhasil dibeli."
 end
 
@@ -322,8 +375,15 @@ function PlayerDataService:EquipCharacterSkin(player, skinId)
 		return false, "Skin karakter belum dimiliki."
 	end
 
+	local changed = data.Skins.Dancer.Equipped ~= skinId
+
 	data.Skins.Dancer.Equipped = skinId
 	data.EquippedCharacterSkin = skinId
+
+	if changed then
+		self:IncrementQuestProgress(player, "EquipSkin", 1)
+	end
+
 	return true, "Skin karakter digunakan."
 end
 
@@ -335,6 +395,72 @@ end
 function PlayerDataService:SetEquippedCharacterSkin(player, skinId)
 	local success = self:EquipCharacterSkin(player, skinId)
 	return success
+end
+
+
+function PlayerDataService:EnsureDailyQuestFresh(player)
+	local data = self:GetData(player)
+
+	if not data then
+		return nil
+	end
+
+	local dailyQuest = data.DailyQuest
+	local todayKey = DailyQuestConfig.GetTodayKey()
+
+	if dailyQuest.Date ~= todayKey then
+		dailyQuest.Date = todayKey
+		dailyQuest.QuestIds = DailyQuestConfig.PickQuestsForPlayer(todayKey, player.UserId)
+		dailyQuest.Progress = {}
+		dailyQuest.Claimed = {}
+	end
+
+	return dailyQuest
+end
+
+function PlayerDataService:IncrementQuestProgress(player, questType, amount)
+	amount = tonumber(amount) or 0
+
+	if amount <= 0 then
+		return
+	end
+
+	local dailyQuest = self:EnsureDailyQuestFresh(player)
+
+	if not dailyQuest then
+		return
+	end
+
+	for _, questId in ipairs(dailyQuest.QuestIds) do
+		local def = DailyQuestConfig.GetQuestById(questId)
+
+		if def and def.Type == questType and not dailyQuest.Claimed[questId] then
+			local current = dailyQuest.Progress[questId] or 0
+			dailyQuest.Progress[questId] = math.min(def.Target, current + amount)
+		end
+	end
+end
+
+
+function PlayerDataService:EnsureDailyRewardFresh(player)
+	local data = self:GetData(player)
+
+	if not data then
+		return nil
+	end
+
+	local dailyReward = data.DailyReward
+	local todayKey = DailyRewardConfig.GetTodayKey()
+
+	if dailyReward.LastClaimDate ~= "" and dailyReward.LastClaimDate ~= todayKey then
+		local gap = DailyRewardConfig.DaysBetween(dailyReward.LastClaimDate, todayKey)
+
+		if gap > 1 then
+			dailyReward.Streak = 0
+		end
+	end
+
+	return dailyReward
 end
 
 return PlayerDataService

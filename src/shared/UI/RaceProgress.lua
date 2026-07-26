@@ -135,10 +135,7 @@ local function getBoatIcon(boatData)
 end
 
 local function getAvatarIcon(boatData)
-	-- CharacterIcon berisi hasil Players:GetUserThumbnailAsync (di-resolve di
-	-- client, lihat RaceHudClient.client.lua) — ini dicek DULUAN karena lebih
-	-- reliable daripada rbxthumb:// mentah, yang sering gagal render pas
-	-- testing di Studio walau normal di game yang sudah publish.
+
 	if boatData.CharacterIcon and boatData.CharacterIcon ~= "" then
 		return boatData.CharacterIcon
 	end
@@ -307,7 +304,6 @@ function RaceProgress:renderLeaderboardRow(boatData, rank, layoutOrder)
 			}),
 		}),
 
-		-- label teks nama player/bot
 		Name = React.createElement("TextLabel", {
 			Size = UDim2.fromScale(0.6, 0.4),
 			Position = UDim2.fromScale(0.45, 0.3),
@@ -425,8 +421,6 @@ function RaceProgress:renderBoatMarker(boatData, index)
 		avatarBackground = Color3.fromRGB(255, 245, 150)
 	end
 
-	-- BoatIcon di-remove dari marker; sekarang cuma menampilkan foto profil
-	-- (Avatar). Ikon boat cuma dipakai di shop skin, bukan di HUD race.
 	return React.createElement("Frame", {
 		Size = UDim2.fromScale(0, MARKER_HEIGHT_SCALE),
 		Position = UDim2.fromScale(progress, 0.5 + yOffsetScale),

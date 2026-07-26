@@ -1,23 +1,11 @@
 local PlaceConfig = {}
 
-PlaceConfig.MainMenuPlaceId = game.PlaceId
+PlaceConfig.MainMenuPlaceId = 99928258365781
 
 PlaceConfig.RacePlaces = {
 	{
-		Name = "Map Kuantan",
-		PlaceId = 116992774505167,
-	},
-	{
-		Name = "Map Semarang",
-		PlaceId = nil,
-	},
-	{
-		Name = "Map Palembang",
-		PlaceId = nil,
-	},
-	{
-		Name = "Map ",
-		PlaceId = nil,
+		Name = "Map Ampera",
+		PlaceId = 78643994023252,
 	},
 }
 

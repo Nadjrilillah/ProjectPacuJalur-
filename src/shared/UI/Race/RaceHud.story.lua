@@ -17,12 +17,11 @@ local THUMB_SIZE = Enum.ThumbnailSize.Size48x48
 local LOCAL_USER_ID = (Players.LocalPlayer and Players.LocalPlayer.UserId) or 1
 local LOCAL_NAME = (Players.LocalPlayer and Players.LocalPlayer.DisplayName) or "Kamu"
 
-
 local RACERS = {
 	{
 		RacerId = "Bot_1",
 		DisplayName = "Bot Kuantan",
-		UserId = 156, -- builderman
+		UserId = 156,
 		BoatSkinId = "DefaultBoat",
 		CharacterSkinId = "DefaultCharacter",
 		Rank = 1,
@@ -41,7 +40,7 @@ local RACERS = {
 	{
 		RacerId = "Bot_2",
 		DisplayName = "Bot Naga",
-		UserId = 261, -- Shedletsky
+		UserId = 261,
 		BoatSkinId = "DragonBoat",
 		CharacterSkinId = "Captain",
 		Rank = 3,
@@ -75,7 +74,7 @@ local function buildPayload(timeElapsed, thumbnails)
 			Rank = racer.Rank,
 			BoatSkinId = racer.BoatSkinId,
 			CharacterSkinId = racer.CharacterSkinId,
-			-- Foto profil hasil GetUserThumbnailAsync masuk lewat CharacterIcon.
+
 			CharacterIcon = thumbnails[racer.RacerId],
 		}
 	end
@@ -94,7 +93,6 @@ local function RaceHudStory()
 	local token, setToken = React.useState(0)
 	local thumbnails, setThumbnails = React.useState(initialThumbnails)
 
-	-- Ambil foto profil asli dari Roblox sekali saat mount.
 	React.useEffect(function()
 		local alive = true
 

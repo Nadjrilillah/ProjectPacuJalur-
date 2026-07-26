@@ -7,10 +7,24 @@ local BotBoat = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("C
 local RaceManager = {}
 RaceManager.__index = RaceManager
 
+local FINISH_COAST_DURATION = 1.6
+
+local function flatDirectionAndDistance(fromPosition, toPosition)
+	local delta = Vector3.new(toPosition.X - fromPosition.X, 0, toPosition.Z - fromPosition.Z)
+	local distance = delta.Magnitude
+
+	if distance < 1e-4 then
+		return Vector3.new(0, 0, -1), 0
+	end
+
+	return delta.Unit, distance
+end
+
 function RaceManager.new()
 	local self = setmetatable({}, RaceManager)
 
 	self.playerBoat = nil
+	self.playerFinishProgress = 0
 	self.bots = {}
 
 	self.isRunning = false
@@ -18,13 +32,8 @@ function RaceManager.new()
 
 	self._connection = nil
 
-	self.startPosition = nil
 	self.finishPosition = nil
-	self.moveDirection = nil
-	self.finishProgress = 0
-
 	self.finishPart = nil
-	self._finishTouchConn = nil
 
 	self.finishedMap = {}
 	self.results = {}
@@ -33,6 +42,7 @@ function RaceManager.new()
 	self.maxRaceTime = nil
 
 	self.onBoatFinished = nil
+	self.onBoatStopped = nil
 	self.onRaceFinished = nil
 
 	return self
@@ -53,21 +63,9 @@ function RaceManager:SetFinishLine(finishObject, config)
 		error("[RaceManager] FinishLine harus punya BasePart di dalamnya")
 	end
 
-	finishPart.CanCollide = false
-	finishPart.CanTouch = true
-
 	self.finishPart = finishPart
 	self.finishPosition = finishPart.Position
 	self.maxRaceTime = config.MaxRaceTime
-
-	if self._finishTouchConn then
-		self._finishTouchConn:Disconnect()
-		self._finishTouchConn = nil
-	end
-
-	self._finishTouchConn = finishPart.Touched:Connect(function(hit)
-		self:OnFinishTouched(hit)
-	end)
 end
 
 function RaceManager:SetPlayerBoat(boatModel: Model, config)
@@ -76,21 +74,31 @@ function RaceManager:SetPlayerBoat(boatModel: Model, config)
 		self.playerBoat = nil
 	end
 
-	self.playerBoat = Boat.new(boatModel, config)
-
-	self.startPosition = self.playerBoat.position
-	self.moveDirection = self.playerBoat.moveDirection
+	local startPosition = boatModel:GetPivot().Position
 
 	if self.finishPosition then
-		self.finishProgress = (self.finishPosition - self.startPosition):Dot(self.moveDirection)
+		local _, distance = flatDirectionAndDistance(startPosition, self.finishPosition)
+		self.playerFinishProgress = distance
+	else
+		self.playerFinishProgress = 0
 	end
+
+	self.playerBoat = Boat.new(boatModel.Name, config)
 
 	return self.playerBoat
 end
 
 function RaceManager:AddBot(boatModel: Model, config)
-	local bot = BotBoat.new(boatModel, config)
-	table.insert(self.bots, bot)
+	local startPosition = boatModel:GetPivot().Position
+	local finishProgress = 0
+
+	if self.finishPosition then
+		local _, distance = flatDirectionAndDistance(startPosition, self.finishPosition)
+		finishProgress = distance
+	end
+
+	local bot = BotBoat.new(boatModel.Name, config)
+	table.insert(self.bots, { boat = bot, finishProgress = finishProgress })
 
 	return bot
 end
@@ -104,49 +112,34 @@ function RaceManager:GetAllRacers()
 			type = "Player",
 			name = "Player",
 			boat = self.playerBoat,
+			finishProgress = self.playerFinishProgress,
 		})
 	end
 
-	for index, bot in ipairs(self.bots) do
+	for index, entry in ipairs(self.bots) do
 		table.insert(racers, {
 			id = "Bot_" .. index,
 			type = "Bot",
 			name = "Bot " .. index,
-			boat = bot,
+			boat = entry.boat,
+			finishProgress = entry.finishProgress,
 		})
 	end
 
 	return racers
 end
 
-function RaceManager:GetProgress(boat)
-	if not self.startPosition or not self.moveDirection then
-		return 0
-	end
-
-	return (boat.position - self.startPosition):Dot(self.moveDirection)
+function RaceManager:GetProgress(racer)
+	return racer.boat:GetProgress()
 end
 
-function RaceManager:OnFinishTouched(hit)
-	if not self.isRunning then
-		return
-	end
-
-	for _, racer in ipairs(self:GetAllRacers()) do
-		if not self.finishedMap[racer.id] then
-			local model = racer.boat and racer.boat.boat
-
-			if model and hit:IsDescendantOf(model) then
-				self:AddResult(racer)
-				return
-			end
-		end
-	end
-end
-
-function RaceManager:AddResult(racer)
+function RaceManager:AddResult(racer, didFinish)
 	if self.finishedMap[racer.id] then
 		return
+	end
+
+	if didFinish == nil then
+		didFinish = true
 	end
 
 	self.finishedMap[racer.id] = true
@@ -157,13 +150,30 @@ function RaceManager:AddResult(racer)
 		type = racer.type,
 		name = racer.name,
 		time = os.clock() - self.startTime,
-		progress = self:GetProgress(racer.boat),
+		progress = self:GetProgress(racer),
+		didFinish = didFinish,
 	}
 
 	table.insert(self.results, result)
 
+	racer.boat:BeginFinishCoast(FINISH_COAST_DURATION, function()
+		if self.onBoatStopped then
+			self.onBoatStopped(racer.id)
+		end
+	end)
+
 	if self.onBoatFinished then
 		self.onBoatFinished(result)
+	end
+end
+
+function RaceManager:CheckRacersFinish()
+	for _, racer in ipairs(self:GetAllRacers()) do
+		if not self.finishedMap[racer.id] then
+			if racer.finishProgress > 0 and self:GetProgress(racer) >= racer.finishProgress then
+				self:AddResult(racer)
+			end
+		end
 	end
 end
 
@@ -187,7 +197,7 @@ function RaceManager:FillUnfinishedResults()
 		if not self.finishedMap[racer.id] then
 			table.insert(unfinished, {
 				racer = racer,
-				progress = self:GetProgress(racer.boat),
+				progress = self:GetProgress(racer),
 			})
 		end
 	end
@@ -197,7 +207,7 @@ function RaceManager:FillUnfinishedResults()
 	end)
 
 	for _, item in ipairs(unfinished) do
-		self:AddResult(item.racer)
+		self:AddResult(item.racer, false)
 	end
 end
 
@@ -269,8 +279,8 @@ function RaceManager:StartRace()
 		self.playerBoat:Start()
 	end
 
-	for _, bot in ipairs(self.bots) do
-		bot:Start()
+	for _, entry in ipairs(self.bots) do
+		entry.boat:Start()
 	end
 
 	if self._connection then
@@ -288,6 +298,7 @@ function RaceManager:Update(dt)
 		return
 	end
 
+	self:CheckRacersFinish()
 	self:CheckFinish()
 end
 
@@ -299,8 +310,8 @@ function RaceManager:StopRace()
 		self.playerBoat:Stop()
 	end
 
-	for _, bot in ipairs(self.bots) do
-		bot:Stop()
+	for _, entry in ipairs(self.bots) do
+		entry.boat:Stop()
 	end
 
 	if self._connection then
@@ -329,22 +340,13 @@ end
 function RaceManager:Destroy()
 	self:StopRace()
 
-	if self._finishTouchConn then
-		self._finishTouchConn:Disconnect()
-		self._finishTouchConn = nil
-	end
-
 	if self.playerBoat then
 		self.playerBoat:Destroy()
 		self.playerBoat = nil
 	end
 
-	for _, bot in ipairs(self.bots) do
-		if bot.Destroy then
-			bot:Destroy()
-		else
-			bot:Stop()
-		end
+	for _, entry in ipairs(self.bots) do
+		entry.boat:Destroy()
 	end
 
 	table.clear(self.bots)

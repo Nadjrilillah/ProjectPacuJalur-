@@ -1,14 +1,17 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PlayerDataService = require(script.Parent:WaitForChild("PlayerDataService"))
+local MenuBoatDisplayService = require(script.Parent:WaitForChild("MenuBoatDisplayService"))
 
 local SkinConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("SkinConfig"))
 
-local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
+local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
+
+local GROUP = "SkinSystem"
 
 local SkinShopService = {}
 
-SkinShopService.networker = nil
+SkinShopService._initialized = false
 
 local EMPTY_INVENTORY = {
 	Boat = {
@@ -71,17 +74,42 @@ local function normalizeData(data)
 end
 
 function SkinShopService:Init()
-	if self.networker then
+	if self._initialized then
 		return
 	end
 
-	self.networker = Net.channel("SkinSystem"):GetServer(self, {
-		"GetSkinInventory",
-		"BuyBoatSkin",
-		"EquipBoatSkin",
-		"BuyCharacterSkin",
-		"EquipCharacterSkin",
-	})
+	self._initialized = true
+
+	local GetSkinInventoryRemote = Remotes.GetFunction(GROUP, "GetSkinInventory")
+	local BuyBoatSkinRemote = Remotes.GetFunction(GROUP, "BuyBoatSkin")
+	local EquipBoatSkinRemote = Remotes.GetFunction(GROUP, "EquipBoatSkin")
+	local BuyCharacterSkinRemote = Remotes.GetFunction(GROUP, "BuyCharacterSkin")
+	local EquipCharacterSkinRemote = Remotes.GetFunction(GROUP, "EquipCharacterSkin")
+	local PreviewBoatSkinRemote = Remotes.GetEvent(GROUP, "PreviewBoatSkin")
+
+	GetSkinInventoryRemote.OnServerInvoke = function(player, requestData)
+		return self:GetSkinInventory(player, requestData)
+	end
+
+	BuyBoatSkinRemote.OnServerInvoke = function(player, requestData)
+		return self:BuyBoatSkin(player, requestData)
+	end
+
+	EquipBoatSkinRemote.OnServerInvoke = function(player, requestData)
+		return self:EquipBoatSkin(player, requestData)
+	end
+
+	BuyCharacterSkinRemote.OnServerInvoke = function(player, requestData)
+		return self:BuyCharacterSkin(player, requestData)
+	end
+
+	EquipCharacterSkinRemote.OnServerInvoke = function(player, requestData)
+		return self:EquipCharacterSkin(player, requestData)
+	end
+
+	PreviewBoatSkinRemote.OnServerEvent:Connect(function(player, boatSkinId)
+		self:PreviewBoatSkin(player, boatSkinId)
+	end)
 end
 
 function SkinShopService:BuildInventoryPayload(player)
@@ -196,11 +224,27 @@ function SkinShopService:EquipBoatSkin(player, requestData)
 
 	local success, message = PlayerDataService:EquipBoatSkin(player, boatSkinId)
 
+	if success then
+		MenuBoatDisplayService:ApplyBoatSkin(boatSkinId, true)
+	end
+
 	return {
 		Success = success,
 		Message = message,
 		Inventory = self:BuildInventoryPayload(player),
 	}
+end
+
+function SkinShopService:PreviewBoatSkin(player, boatSkinId)
+	if type(boatSkinId) ~= "string" or boatSkinId == "" then
+		return
+	end
+
+	if not SkinConfig.BoatSkins[boatSkinId] then
+		return
+	end
+
+	MenuBoatDisplayService:ApplyBoatSkin(boatSkinId, true)
 end
 
 function SkinShopService:BuyCharacterSkin(player, requestData)
@@ -267,6 +311,10 @@ function SkinShopService:EquipCharacterSkin(player, requestData)
 	end
 
 	local success, message = PlayerDataService:EquipCharacterSkin(player, characterSkinId)
+
+	if success then
+		MenuBoatDisplayService:ApplyCharacterSkin(characterSkinId, player)
+	end
 
 	return {
 		Success = success,
